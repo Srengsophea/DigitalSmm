@@ -128,6 +128,10 @@ export const AdminDashboard: React.FC = () => {
   const [createProvName, setCreateProvName] = useState('');
   const [createProvUrl, setCreateProvUrl] = useState('');
   const [createProvKey, setCreateProvKey] = useState('');
+  const [editingProviderId, setEditingProviderId] = useState<string | null>(null);
+  const [editProvUrl, setEditProvUrl] = useState('');
+  const [editProvKey, setEditProvKey] = useState('');
+  const [isUpdatingProvider, setIsUpdatingProvider] = useState(false);
 
   // 1. Fetch High Level Analytics & Settings
   const fetchStatsAndMeta = async () => {
@@ -521,7 +525,8 @@ export const AdminDashboard: React.FC = () => {
         apiKey: createProvKey.trim(),
       });
       if (res?.success) {
-        showToast(res.message || 'Provider added successfully!', 'success');
+        const isConnErr = res.provider?.liveStatus === 'error';
+        showToast(res.message || 'Provider added successfully!', isConnErr ? 'error' : 'success');
         setCreateProvName('');
         setCreateProvUrl('');
         setCreateProvKey('');
@@ -531,6 +536,40 @@ export const AdminDashboard: React.FC = () => {
       showToast(err.message || 'Failed to add provider', 'error');
     } finally {
       setIsAddingProvider(false);
+    }
+  };
+
+  // Edit Existing Provider (API URL / API Key)
+  const handleStartEditProvider = (pr: any) => {
+    setEditingProviderId(pr.id);
+    setEditProvUrl(pr.apiUrl || '');
+    setEditProvKey('');
+  };
+
+  const handleSaveEditProvider = async (e: React.FormEvent, provId: string) => {
+    e.preventDefault();
+    if (!editProvUrl.trim() && !editProvKey.trim()) {
+      showToast('Enter a new API URL or API Key to update', 'error');
+      return;
+    }
+    setIsUpdatingProvider(true);
+    try {
+      const payload: any = {};
+      if (editProvUrl.trim()) payload.apiUrl = editProvUrl.trim();
+      if (editProvKey.trim()) payload.apiKey = editProvKey.trim();
+
+      const res = await api.admin.updateProvider(provId, payload);
+      if (res?.success) {
+        const isConnErr = res.provider?.liveStatus === 'error';
+        showToast(res.message || 'Provider updated!', isConnErr ? 'error' : 'success');
+        setEditingProviderId(null);
+        setEditProvKey('');
+        await fetchStatsAndMeta();
+      }
+    } catch (err: any) {
+      showToast(err.message || 'Failed to update provider', 'error');
+    } finally {
+      setIsUpdatingProvider(false);
     }
   };
 
@@ -1654,31 +1693,111 @@ export const AdminDashboard: React.FC = () => {
                       </strong>
                     </div>
 
-                    <div style={{ display: 'flex', gap: 8, marginTop: 12 }}>
-                      <button
-                        type="button"
-                        className="btn-admin-primary btn-admin-sm"
-                        onClick={() => setIsImportModalOpen(true)}
+                    {pr.liveStatus === 'error' && (
+                      <div
                         style={{
-                          flex: 1,
-                          justifyContent: 'center',
-                          background: pr.id === 'smmpwr' ? 'linear-gradient(135deg, #8b5cf6, #7c3aed)' : undefined,
+                          background: isDark ? 'rgba(239, 68, 68, 0.12)' : '#fef2f2',
+                          border: `1px solid ${isDark ? 'rgba(239, 68, 68, 0.35)' : '#fecdd3'}`,
+                          borderRadius: 8,
+                          padding: '9px 12px',
+                          color: isDark ? '#fca5a5' : '#b91c1c',
+                          fontSize: '0.78rem',
+                          lineHeight: 1.4,
                         }}
                       >
-                        <DownloadCloud size={14} /> Import Services
-                      </button>
-                      {!pr.isDefault && (
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 700 }}>
+                          <AlertCircle size={14} style={{ flexShrink: 0 }} />
+                          <span>{pr.liveError || 'Connection rejected by provider'}</span>
+                        </div>
+                        <div style={{ marginTop: 4, opacity: 0.9 }}>
+                          Check that your API key is active/saved on {pr.name}, the API URL matches the panel domain, and your VPS IP is not restricted.
+                        </div>
+                      </div>
+                    )}
+
+                    {editingProviderId === pr.id ? (
+                      <form
+                        onSubmit={(e) => handleSaveEditProvider(e, pr.id)}
+                        style={{
+                          marginTop: 6,
+                          padding: 12,
+                          borderRadius: 10,
+                          background: isDark ? '#0f172a' : '#f8fafc',
+                          border: `1px solid ${isDark ? '#334155' : '#e2e8f0'}`,
+                          display: 'flex',
+                          flexDirection: 'column',
+                          gap: 8,
+                        }}
+                      >
+                        <input
+                          type="url"
+                          className="form-input"
+                          style={{ width: '100%', height: 34, padding: '4px 10px', borderRadius: 6, fontSize: '0.8rem', border: isDark ? '1px solid #334155' : '1px solid #cbd5e1' }}
+                          value={editProvUrl}
+                          onChange={(e) => setEditProvUrl(e.target.value)}
+                          placeholder="https://provider.com/api/v2"
+                        />
+                        <input
+                          type="text"
+                          className="form-input"
+                          style={{ width: '100%', height: 34, padding: '4px 10px', borderRadius: 6, fontSize: '0.8rem', border: isDark ? '1px solid #334155' : '1px solid #cbd5e1' }}
+                          value={editProvKey}
+                          onChange={(e) => setEditProvKey(e.target.value)}
+                          placeholder="Paste new API key (leave blank to keep current)"
+                        />
+                        <div style={{ display: 'flex', gap: 6 }}>
+                          <button
+                            type="submit"
+                            className="btn-admin-primary btn-admin-sm"
+                            disabled={isUpdatingProvider}
+                            style={{ flex: 1, justifyContent: 'center' }}
+                          >
+                            {isUpdatingProvider ? 'Testing...' : 'Save & Test'}
+                          </button>
+                          <button
+                            type="button"
+                            className="btn-admin-secondary btn-admin-sm"
+                            onClick={() => setEditingProviderId(null)}
+                          >
+                            Cancel
+                          </button>
+                        </div>
+                      </form>
+                    ) : (
+                      <div style={{ display: 'flex', gap: 8, marginTop: 12 }}>
+                        <button
+                          type="button"
+                          className="btn-admin-primary btn-admin-sm"
+                          onClick={() => setIsImportModalOpen(true)}
+                          style={{
+                            flex: 1,
+                            justifyContent: 'center',
+                            background: pr.id === 'smmpwr' ? 'linear-gradient(135deg, #8b5cf6, #7c3aed)' : undefined,
+                          }}
+                        >
+                          <DownloadCloud size={14} /> Import Services
+                        </button>
                         <button
                           type="button"
                           className="btn-admin-secondary btn-admin-sm"
-                          onClick={() => handleDeleteProvider(pr.id)}
-                          style={{ color: '#ef4444' }}
-                          title="Remove Provider"
+                          onClick={() => handleStartEditProvider(pr)}
+                          title="Edit API URL or Key"
                         >
-                          <Trash2 size={14} />
+                          <Edit3 size={14} />
                         </button>
-                      )}
-                    </div>
+                        {!pr.isDefault && (
+                          <button
+                            type="button"
+                            className="btn-admin-secondary btn-admin-sm"
+                            onClick={() => handleDeleteProvider(pr.id)}
+                            style={{ color: '#ef4444' }}
+                            title="Remove Provider"
+                          >
+                            <Trash2 size={14} />
+                          </button>
+                        )}
+                      </div>
+                    )}
                   </div>
                 </div>
               </div>

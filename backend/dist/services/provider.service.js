@@ -34,13 +34,19 @@ class ProviderService {
         const provider = db.getProviderById(pid);
         if (provider) {
             // In case key is encrypted
-            const apiKey = provider.apiKey.includes(':')
-                ? encryption_service_1.EncryptionService.decryptFromString(provider.apiKey) || provider.apiKey
-                : provider.apiKey;
+            let apiKey = provider.apiKey || '';
+            if (apiKey.includes(':')) {
+                try {
+                    apiKey = encryption_service_1.EncryptionService.decryptFromString(apiKey) || apiKey;
+                }
+                catch {
+                    // Leave as-is if decryption fails
+                }
+            }
             return {
                 id: provider.id,
                 name: provider.name,
-                apiKey: apiKey || '',
+                apiKey: apiKey.trim(),
                 apiUrl: this.normalizeApiUrl(provider.apiUrl),
             };
         }
@@ -50,7 +56,7 @@ class ProviderService {
         return {
             id: 'smmfollows',
             name: 'SMMFollows',
-            apiKey: customKey || env_1.ENV.SMMFOLLOWS_API_KEY,
+            apiKey: (customKey || env_1.ENV.SMMFOLLOWS_API_KEY || '').trim(),
             apiUrl: this.normalizeApiUrl(customUrl || env_1.ENV.SMMFOLLOWS_API_URL),
         };
     }
@@ -82,21 +88,31 @@ class ProviderService {
                 headers: {
                     'Content-Type': 'application/x-www-form-urlencoded',
                     'Accept': 'application/json',
-                    'User-Agent': 'DigitalSMM-Engine/1.0',
+                    'User-Agent': 'Mozilla/5.0 (compatible; DigitalSMM/2.0)',
                 },
                 body: formParams.toString(),
                 signal: controller.signal,
             });
             clearTimeout(timeoutId);
-            if (!response.ok) {
-                throw new Error(`Provider HTTP error ${response.status}: ${response.statusText}`);
-            }
             const text = await response.text();
-            let data;
+            let data = null;
             try {
                 data = JSON.parse(text);
             }
-            catch (parseErr) {
+            catch {
+                data = null;
+            }
+            if (!response.ok) {
+                const upstreamMsg = data?.error || data?.message;
+                if (upstreamMsg) {
+                    throw new Error(`HTTP ${response.status}: ${upstreamMsg}`);
+                }
+                if (text.includes('Cloudflare') || text.includes('Just a moment')) {
+                    throw new Error(`HTTP ${response.status}: Blocked by provider Cloudflare/WAF protection`);
+                }
+                throw new Error(`Provider HTTP error ${response.status}: ${response.statusText}`);
+            }
+            if (!data) {
                 throw new Error(`Invalid JSON received from provider: ${text.slice(0, 100)}`);
             }
             return data;

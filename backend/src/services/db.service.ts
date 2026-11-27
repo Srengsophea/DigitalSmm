@@ -426,7 +426,7 @@ export class DatabaseService {
     if (!id) id = `provider_${Date.now()}`;
 
     const existing = this.data.providers[id];
-    let apiKey = providerData.apiKey;
+    let apiKey = providerData.apiKey !== undefined ? providerData.apiKey.trim() : undefined;
     if (!apiKey && existing) {
       apiKey = existing.apiKey;
     }
@@ -448,6 +448,17 @@ export class DatabaseService {
     };
 
     this.data.providers[id] = provider;
+
+    // Keep legacy smmfollows settings synced when smmfollows provider is updated
+    if (id === 'smmfollows') {
+      if (apiKey) {
+        await this.setSetting('smmfollows_api_key', apiKey, true);
+      }
+      if (cleanApiUrl) {
+        await this.setSetting('smmfollows_api_url', cleanApiUrl, false);
+      }
+    }
+
     await this.persist();
     return provider;
   }

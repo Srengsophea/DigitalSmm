@@ -403,11 +403,23 @@ export class AdminController {
     const { apiKey, apiUrl, defaultMarkupPercent, siteName, bakongAccountId, bakongMerchantName, bakongMerchantCity } = req.body;
 
     if (apiKey) {
-      await db.setSetting('smmfollows_api_key', apiKey, true);
+      await db.setSetting('smmfollows_api_key', apiKey.trim(), true);
     }
 
     if (apiUrl) {
-      await db.setSetting('smmfollows_api_url', apiUrl, false);
+      await db.setSetting('smmfollows_api_url', apiUrl.trim(), false);
+    }
+
+    // Keep providers['smmfollows'] synced when settings are updated
+    if (apiKey || apiUrl) {
+      const existingProv = db.getProviderById('smmfollows');
+      await db.saveProvider({
+        id: 'smmfollows',
+        name: existingProv?.name || 'SMMFollows',
+        apiUrl: (apiUrl || existingProv?.apiUrl || ENV.SMMFOLLOWS_API_URL).trim(),
+        apiKey: (apiKey || existingProv?.apiKey || ENV.SMMFOLLOWS_API_KEY).trim(),
+        isDefault: true,
+      });
     }
 
     if (defaultMarkupPercent !== undefined) {
@@ -451,48 +463,47 @@ export class AdminController {
   }
 
   // ================= PROVIDERS MANAGEMENT =================
+  private static async buildProviderStatus(p: any) {
+    const providerService = ProviderService.getInstance();
+    const creds = providerService.getCredentials(p.id);
+    let balance = '0.00';
+    let currency = 'USD';
+    let liveStatus: string = p.status;
+    let liveError: string | null = null;
+
+    if (p.status === 'active') {
+      try {
+        const b = await providerService.getBalance(p.id);
+        balance = b.balance;
+        currency = b.currency;
+      } catch (err: any) {
+        liveStatus = 'error';
+        liveError = err.message;
+      }
+    }
+
+    return {
+      id: p.id,
+      name: p.name,
+      apiUrl: creds.apiUrl || p.apiUrl,
+      apiKeyMasked: EncryptionService.maskKey(creds.apiKey || p.apiKey),
+      status: p.status,
+      liveStatus,
+      liveError,
+      balance,
+      currency,
+      isDefault: Boolean(p.isDefault),
+      updatedAt: p.updatedAt,
+    };
+  }
+
   /**
    * List all providers with balances and masked credentials
    */
   public static async getProviders(req: AuthenticatedRequest, res: Response): Promise<void> {
     const db = DatabaseService.getInstance();
-    const providerService = ProviderService.getInstance();
     const providers = db.getProviders();
-
-    const results = await Promise.all(
-      providers.map(async (p) => {
-        let balance = '0.00';
-        let currency = 'USD';
-        let liveStatus = p.status;
-        let liveError = null;
-
-        if (p.status === 'active') {
-          try {
-            const b = await providerService.getBalance(p.id);
-            balance = b.balance;
-            currency = b.currency;
-          } catch (err: any) {
-            liveStatus = 'error' as any;
-            liveError = err.message;
-          }
-        }
-
-        return {
-          id: p.id,
-          name: p.name,
-          apiUrl: p.apiUrl,
-          apiKeyMasked: EncryptionService.maskKey(p.apiKey),
-          status: p.status,
-          liveStatus,
-          liveError,
-          balance,
-          currency,
-          isDefault: Boolean(p.isDefault),
-          updatedAt: p.updatedAt,
-        };
-      })
-    );
-
+    const results = await Promise.all(providers.map((p) => AdminController.buildProviderStatus(p)));
     res.json({ success: true, providers: results });
   }
 
@@ -524,7 +535,15 @@ export class AdminController {
       req.user?.username
     );
 
-    res.status(201).json({ success: true, message: `Provider "${provider.name}" added successfully`, provider });
+    const providerStatus = await AdminController.buildProviderStatus(provider);
+    res.status(201).json({
+      success: true,
+      message:
+        providerStatus.liveStatus === 'error'
+          ? `Provider "${provider.name}" saved, but connection failed: ${providerStatus.liveError}`
+          : `Provider "${provider.name}" connected! Balance: $${providerStatus.balance} ${providerStatus.currency}`,
+      provider: providerStatus,
+    });
   }
 
   /**
@@ -558,7 +577,15 @@ export class AdminController {
       req.user?.username
     );
 
-    res.json({ success: true, message: `Provider "${updated.name}" updated`, provider: updated });
+    const providerStatus = await AdminController.buildProviderStatus(updated);
+    res.json({
+      success: true,
+      message:
+        providerStatus.liveStatus === 'error'
+          ? `Provider "${updated.name}" updated, but connection failed: ${providerStatus.liveError}`
+          : `Provider "${updated.name}" connected! Balance: $${providerStatus.balance} ${providerStatus.currency}`,
+      provider: providerStatus,
+    });
   }
 
   /**
