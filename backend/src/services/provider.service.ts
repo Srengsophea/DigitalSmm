@@ -1,3 +1,5 @@
+import http from 'http';
+import https from 'https';
 import { DatabaseService } from './db.service';
 import { ENV } from '../config/env';
 import { Provider, ProviderBalanceResponse } from '../models/types';
@@ -110,6 +112,83 @@ export class ProviderService {
   }
 
   /**
+   * Low-level POST helper over Node http/https forcing IPv4 first so broken VPS IPv6 routes
+   * or Node undici fetch() Happy Eyeballs stalls do not cause generic "fetch failed" errors.
+   */
+  private postForm(
+    targetUrl: string,
+    bodyStr: string,
+    family: 4 | 0 = 4,
+    redirectsLeft = 3
+  ): Promise<{ status: number; statusText: string; text: string }> {
+    return new Promise((resolve, reject) => {
+      let parsed: URL;
+      try {
+        parsed = new URL(targetUrl);
+      } catch {
+        return reject(new Error(`Invalid provider URL: ${targetUrl}`));
+      }
+
+      const isHttps = parsed.protocol === 'https:';
+      const transport = isHttps ? https : http;
+      const bodyBuffer = Buffer.from(bodyStr, 'utf8');
+
+      const options: https.RequestOptions = {
+        hostname: parsed.hostname,
+        port: parsed.port ? Number(parsed.port) : isHttps ? 443 : 80,
+        path: `${parsed.pathname}${parsed.search}`,
+        method: 'POST',
+        timeout: 20000,
+        ...(family ? { family } : {}),
+        headers: {
+          'Content-Type': 'application/x-www-form-urlencoded',
+          'Content-Length': bodyBuffer.length,
+          'Accept': 'application/json',
+          'User-Agent': 'Mozilla/5.0 (compatible; DigitalSMM/2.0)',
+        },
+      };
+
+      const req = transport.request(options, (res) => {
+        const status = res.statusCode || 0;
+        const statusText = res.statusMessage || '';
+
+        if ([301, 302, 307, 308].includes(status) && res.headers.location && redirectsLeft > 0) {
+          res.resume();
+          const nextUrl = new URL(res.headers.location, targetUrl).toString();
+          return this.postForm(nextUrl, bodyStr, family, redirectsLeft - 1).then(resolve, reject);
+        }
+
+        const chunks: Buffer[] = [];
+        res.on('data', (chunk) => chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk)));
+        res.on('end', () => {
+          resolve({
+            status,
+            statusText,
+            text: Buffer.concat(chunks).toString('utf8'),
+          });
+        });
+      });
+
+      req.on('timeout', () => {
+        req.destroy(new Error(`Connection timed out after 20s (${parsed.hostname})`));
+      });
+
+      req.on('error', (err: any) => {
+        if (family === 4 && (err.code === 'ENOTFOUND' || err.code === 'EAI_AGAIN')) {
+          return this.postForm(targetUrl, bodyStr, 0, redirectsLeft).then(resolve, reject);
+        }
+        const detail = [err.code, err.message, err.cause?.code, err.cause?.message]
+          .filter(Boolean)
+          .join(' - ');
+        reject(new Error(detail || 'Network connection failed'));
+      });
+
+      req.write(bodyBuffer);
+      req.end();
+    });
+  }
+
+  /**
    * Universal authenticated POST request to SMM panel APIs
    * Uses application/x-www-form-urlencoded for maximum compatibility across all SMM platforms
    */
@@ -138,54 +217,31 @@ export class ProviderService {
       }
     }
 
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 20000); // 20-second timeout
+    const { status, statusText, text } = await this.postForm(apiUrl, formParams.toString());
 
+    let data: any = null;
     try {
-      const response = await fetch(apiUrl, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/x-www-form-urlencoded',
-          'Accept': 'application/json',
-          'User-Agent': 'Mozilla/5.0 (compatible; DigitalSMM/2.0)',
-        },
-        body: formParams.toString(),
-        signal: controller.signal,
-      });
-
-      clearTimeout(timeoutId);
-
-      const text = await response.text();
-      let data: any = null;
-      try {
-        data = JSON.parse(text);
-      } catch {
-        data = null;
-      }
-
-      if (!response.ok) {
-        const upstreamMsg = data?.error || data?.message;
-        if (upstreamMsg) {
-          throw new Error(`HTTP ${response.status}: ${upstreamMsg}`);
-        }
-        if (text.includes('Cloudflare') || text.includes('Just a moment')) {
-          throw new Error(`HTTP ${response.status}: Blocked by provider Cloudflare/WAF protection`);
-        }
-        throw new Error(`Provider HTTP error ${response.status}: ${response.statusText}`);
-      }
-
-      if (!data) {
-        throw new Error(`Invalid JSON received from provider: ${text.slice(0, 100)}`);
-      }
-
-      return data as T;
-    } catch (err: any) {
-      clearTimeout(timeoutId);
-      if (err.name === 'AbortError') {
-        throw new Error(`Provider request to "${name}" timed out after 20s`);
-      }
-      throw err;
+      data = JSON.parse(text);
+    } catch {
+      data = null;
     }
+
+    if (status < 200 || status >= 300) {
+      const upstreamMsg = data?.error || data?.message;
+      if (upstreamMsg) {
+        throw new Error(`HTTP ${status}: ${upstreamMsg}`);
+      }
+      if (text.includes('Cloudflare') || text.includes('Just a moment')) {
+        throw new Error(`HTTP ${status}: Blocked by provider Cloudflare/WAF protection`);
+      }
+      throw new Error(`Provider HTTP error ${status}: ${statusText}`);
+    }
+
+    if (!data) {
+      throw new Error(`Invalid JSON received from provider: ${text.slice(0, 100)}`);
+    }
+
+    return data as T;
   }
 
   /**
