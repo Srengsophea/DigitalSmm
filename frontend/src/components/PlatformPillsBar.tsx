@@ -80,6 +80,8 @@ export const PlatformPillsBar: React.FC<PlatformPillsBarProps> = ({
 
   const getPlatformIcon = (platform: string, isActive: boolean) => {
     const iconSize = 18;
+    // Inner cutout color: matches active button background (#2563eb) when selected so icons never turn into solid white blobs
+    const innerColor = isActive ? '#2563eb' : '#ffffff';
 
     switch (platform) {
       case 'All':
@@ -144,9 +146,9 @@ export const PlatformPillsBar: React.FC<PlatformPillsBarProps> = ({
         return (
           <svg width={iconSize} height={iconSize} viewBox="0 0 24 24" fill={isActive ? '#ffffff' : '#1ed760'}>
             <circle cx="12" cy="12" r="10" />
-            <path d="M7.4 9.6a7.92 7.92 0 0 1 9.4-.4" stroke="#ffffff" strokeWidth="1.6" strokeLinecap="round" />
-            <path d="M7.8 12.2a6.3 6.3 0 0 1 7.6-.3" stroke="#ffffff" strokeWidth="1.4" strokeLinecap="round" />
-            <path d="M8.2 14.8a4.8 4.8 0 0 1 5.8-.2" stroke="#ffffff" strokeWidth="1.2" strokeLinecap="round" />
+            <path d="M7.4 9.6a7.92 7.92 0 0 1 9.4-.4" stroke={innerColor} strokeWidth="1.6" strokeLinecap="round" fill="none" />
+            <path d="M7.8 12.2a6.3 6.3 0 0 1 7.6-.3" stroke={innerColor} strokeWidth="1.4" strokeLinecap="round" fill="none" />
+            <path d="M8.2 14.8a4.8 4.8 0 0 1 5.8-.2" stroke={innerColor} strokeWidth="1.2" strokeLinecap="round" fill="none" />
           </svg>
         );
 
@@ -182,7 +184,7 @@ export const PlatformPillsBar: React.FC<PlatformPillsBarProps> = ({
         return (
           <svg width={iconSize} height={iconSize} viewBox="0 0 24 24" fill={isActive ? '#ffffff' : '#ff5722'}>
             <circle cx="12" cy="12" r="10" />
-            <path d="M8 8l8 4-8 4V8z" fill="#ffffff" />
+            <path d="M8 8l8 4-8 4V8z" fill={innerColor} />
           </svg>
         );
 
@@ -190,9 +192,9 @@ export const PlatformPillsBar: React.FC<PlatformPillsBarProps> = ({
         return (
           <svg width={iconSize} height={iconSize} viewBox="0 0 24 24" fill={isActive ? '#ffffff' : '#ff4500'}>
             <circle cx="12" cy="12" r="10" />
-            <circle cx="9" cy="12" r="1.5" fill="#ffffff" />
-            <circle cx="15" cy="12" r="1.5" fill="#ffffff" />
-            <path d="M9.5 15.5c1 .8 4 .8 5 0" stroke="#ffffff" strokeWidth="1.5" strokeLinecap="round" />
+            <circle cx="9" cy="12" r="1.5" fill={innerColor} />
+            <circle cx="15" cy="12" r="1.5" fill={innerColor} />
+            <path d="M9.5 15.5c1 .8 4 .8 5 0" stroke={innerColor} strokeWidth="1.5" strokeLinecap="round" fill="none" />
           </svg>
         );
 
@@ -211,7 +213,7 @@ export const PlatformPillsBar: React.FC<PlatformPillsBarProps> = ({
         return (
           <svg width={iconSize} height={iconSize} viewBox="0 0 24 24" fill={isActive ? '#ffffff' : '#f59e0b'}>
             <circle cx="12" cy="12" r="10" />
-            <path d="M12 7c-2 0-3 1.5-3 3.5 0 2.5 3 5.5 3 5.5s3-3 3-5.5C15 8.5 14 7 12 7z" fill="#ffffff" />
+            <path d="M12 7c-2 0-3 1.5-3 3.5 0 2.5 3 5.5 3 5.5s3-3 3-5.5C15 8.5 14 7 12 7z" fill={innerColor} />
           </svg>
         );
 
@@ -241,7 +243,7 @@ export const PlatformPillsBar: React.FC<PlatformPillsBarProps> = ({
         return (
           <svg width={iconSize} height={iconSize} viewBox="0 0 24 24" fill={isActive ? '#ffffff' : '#e11d48'}>
             <circle cx="12" cy="12" r="10" />
-            <circle cx="12" cy="12" r="4" fill="#ffffff" />
+            <circle cx="12" cy="12" r="4" fill={innerColor} />
           </svg>
         );
 
@@ -249,7 +251,7 @@ export const PlatformPillsBar: React.FC<PlatformPillsBarProps> = ({
         return (
           <svg width={iconSize} height={iconSize} viewBox="0 0 24 24" fill={isActive ? '#ffffff' : '#53fc18'}>
             <rect x="3" y="3" width="18" height="18" rx="4" fill={isActive ? '#ffffff' : '#0f172a'} />
-            <path d="M8 6h3v4.5l3.5-4.5H18l-4.5 5.5L18 18h-3.5L11 13.5V18H8V6z" fill={isActive ? '#0f172a' : '#53fc18'} />
+            <path d="M8 6h3v4.5l3.5-4.5H18l-4.5 5.5L18 18h-3.5L11 13.5V18H8V6z" fill={isActive ? '#2563eb' : '#53fc18'} />
           </svg>
         );
 
@@ -257,7 +259,7 @@ export const PlatformPillsBar: React.FC<PlatformPillsBarProps> = ({
         return (
           <svg width={iconSize} height={iconSize} viewBox="0 0 24 24" fill={isActive ? '#ffffff' : '#bd081c'}>
             <circle cx="12" cy="12" r="10" />
-            <path d="M12 6a5 5 0 0 0-4.9 6c0 1.2.6 2.2 1.6 2.6.2.1.3 0 .3-.2l.2-.7c0-.1 0-.2-.1-.3-.3-.4-.5-1-.5-1.7 0-2.1 1.6-4 4-4 2.2 0 3.4 1.3 3.4 3.1 0 2.3-1 4.3-2.6 4.3-.8 0-1.5-.7-1.3-1.6l.6-2.4c.2-.6-.2-1.2-.8-1.2-.6 0-1.1.6-1.1 1.5 0 .6.2 1 .2 1l-1 4.2c-.3 1.2 0 2.6 0 2.7.1 0 .2 0 .2-.1.2-.3 1.6-2 1.8-2.7l.4-1.5c.3.5 1.1 1 2 1 2.6 0 4.4-2.4 4.4-5.6C18.6 9 15.7 6 12 6z" fill="#ffffff" />
+            <path d="M12 6a5 5 0 0 0-4.9 6c0 1.2.6 2.2 1.6 2.6.2.1.3 0 .3-.2l.2-.7c0-.1 0-.2-.1-.3-.3-.4-.5-1-.5-1.7 0-2.1 1.6-4 4-4 2.2 0 3.4 1.3 3.4 3.1 0 2.3-1 4.3-2.6 4.3-.8 0-1.5-.7-1.3-1.6l.6-2.4c.2-.6-.2-1.2-.8-1.2-.6 0-1.1.6-1.1 1.5 0 .6.2 1 .2 1l-1 4.2c-.3 1.2 0 2.6 0 2.7.1 0 .2 0 .2-.1.2-.3 1.6-2 1.8-2.7l.4-1.5c.3.5 1.1 1 2 1 2.6 0 4.4-2.4 4.4-5.6C18.6 9 15.7 6 12 6z" fill={innerColor} />
           </svg>
         );
 
@@ -272,7 +274,7 @@ export const PlatformPillsBar: React.FC<PlatformPillsBarProps> = ({
         return (
           <svg width={iconSize} height={iconSize} viewBox="0 0 24 24" fill={isActive ? '#ffffff' : '#0077ff'}>
             <rect x="3" y="3" width="18" height="18" rx="4" />
-            <path d="M12.7 15.6h1.2s.4 0 .5-.2c.2-.2.2-.6.2-.6s0-1.7.8-2c.8-.2 1.8 1.6 2.8 2.3.8.5 1.4.4 1.4.4l2.8-.04s1.5-.1.8-1.3c-.1-.1-.4-.8-2-2.3-1.7-1.6-1.5-1.3.6-4.1 1.3-1.7 1.8-2.7 1.6-3.2-.2-.5-1.3-.4-1.3-.4l-3.2.02s-.2 0-.4.1c-.2.1-.3.3-.3.3s-.5 1.3-1.2 2.4c-1.4 2.4-2 2.5-2.2 2.4-.6-.2-.4-1-.4-3.1 0-2.4.4-3.4-.7-3.7-.4-.1-.7-.2-1.7-.2-1.3 0-2.4 0-3 .3-.4.2-.7.6-.5.6.2 0 .7.1.9.4.4.5.4 1.7.4 1.7s.2 2.8-.5 3.2c-.5.2-1.1-.3-2.5-2.4-.7-1.1-1.2-2.3-1.2-2.3s-.1-.2-.3-.3c-.2-.1-.5-.2-.5-.2L5.2 7.7s-.4 0-.6.2c-.2.2 0 .6 0 .6s2.3 5.4 4.9 8.1c2.4 2.5 5.1 2.4 5.1 2.4l1.1-.04z" fill="#ffffff" />
+            <path d="M12.7 15.6h1.2s.4 0 .5-.2c.2-.2.2-.6.2-.6s0-1.7.8-2c.8-.2 1.8 1.6 2.8 2.3.8.5 1.4.4 1.4.4l2.8-.04s1.5-.1.8-1.3c-.1-.1-.4-.8-2-2.3-1.7-1.6-1.5-1.3.6-4.1 1.3-1.7 1.8-2.7 1.6-3.2-.2-.5-1.3-.4-1.3-.4l-3.2.02s-.2 0-.4.1c-.2.1-.3.3-.3.3s-.5 1.3-1.2 2.4c-1.4 2.4-2 2.5-2.2 2.4-.6-.2-.4-1-.4-3.1 0-2.4.4-3.4-.7-3.7-.4-.1-.7-.2-1.7-.2-1.3 0-2.4 0-3 .3-.4.2-.7.6-.5.6.2 0 .7.1.9.4.4.5.4 1.7.4 1.7s.2 2.8-.5 3.2c-.5.2-1.1-.3-2.5-2.4-.7-1.1-1.2-2.3-1.2-2.3s-.1-.2-.3-.3c-.2-.1-.5-.2-.5-.2L5.2 7.7s-.4 0-.6.2c-.2.2 0 .6 0 .6s2.3 5.4 4.9 8.1c2.4 2.5 5.1 2.4 5.1 2.4l1.1-.04z" fill={innerColor} />
           </svg>
         );
 
@@ -280,7 +282,7 @@ export const PlatformPillsBar: React.FC<PlatformPillsBarProps> = ({
         return (
           <svg width={iconSize} height={iconSize} viewBox="0 0 24 24" fill={isActive ? '#ffffff' : '#0066dc'}>
             <circle cx="12" cy="12" r="10" />
-            <text x="12" y="16" fill="#ffffff" fontSize="11" fontWeight="800" textAnchor="middle" fontFamily="sans-serif">d</text>
+            <text x="12" y="16" fill={innerColor} fontSize="11" fontWeight="800" textAnchor="middle" fontFamily="sans-serif">d</text>
           </svg>
         );
 
@@ -295,7 +297,7 @@ export const PlatformPillsBar: React.FC<PlatformPillsBarProps> = ({
         return (
           <svg width={iconSize} height={iconSize} viewBox="0 0 24 24" fill={isActive ? '#ffffff' : '#0088ff'}>
             <circle cx="12" cy="12" r="10" />
-            <path d="M14.5 9.5a3 3 0 0 0-4.2 0l-2.1 2.1a3 3 0 1 0 4.2 4.2l.7-.7" stroke="#ffffff" strokeWidth="1.8" strokeLinecap="round" />
+            <path d="M14.5 9.5a3 3 0 0 0-4.2 0l-2.1 2.1a3 3 0 1 0 4.2 4.2l.7-.7" stroke={innerColor} strokeWidth="1.8" strokeLinecap="round" fill="none" />
           </svg>
         );
 
@@ -303,8 +305,8 @@ export const PlatformPillsBar: React.FC<PlatformPillsBarProps> = ({
         return (
           <svg width={iconSize} height={iconSize} viewBox="0 0 24 24" fill={isActive ? '#ffffff' : '#19d776'}>
             <rect x="3" y="4" width="18" height="16" rx="4" />
-            <circle cx="9" cy="12" r="1.5" fill="#ffffff" />
-            <circle cx="15" cy="12" r="1.5" fill="#ffffff" />
+            <circle cx="9" cy="12" r="1.5" fill={innerColor} />
+            <circle cx="15" cy="12" r="1.5" fill={innerColor} />
           </svg>
         );
 
@@ -312,7 +314,7 @@ export const PlatformPillsBar: React.FC<PlatformPillsBarProps> = ({
         return (
           <svg width={iconSize} height={iconSize} viewBox="0 0 24 24" fill={isActive ? '#ffffff' : '#85c742'}>
             <rect x="3" y="5" width="18" height="14" rx="4" />
-            <path d="M10 8l5 4-5 4V8z" fill="#ffffff" />
+            <path d="M10 8l5 4-5 4V8z" fill={innerColor} />
           </svg>
         );
 
@@ -320,7 +322,7 @@ export const PlatformPillsBar: React.FC<PlatformPillsBarProps> = ({
         return (
           <svg width={iconSize} height={iconSize} viewBox="0 0 24 24" fill={isActive ? '#ffffff' : '#162399'}>
             <rect x="3" y="4" width="18" height="16" rx="4" />
-            <text x="12" y="15" fill="#ffffff" fontSize="9" fontWeight="800" textAnchor="middle" fontFamily="sans-serif">LF</text>
+            <text x="12" y="15" fill={innerColor} fontSize="9" fontWeight="800" textAnchor="middle" fontFamily="sans-serif">LF</text>
           </svg>
         );
 
@@ -328,7 +330,7 @@ export const PlatformPillsBar: React.FC<PlatformPillsBarProps> = ({
         return (
           <svg width={iconSize} height={iconSize} viewBox="0 0 24 24" fill={isActive ? '#ffffff' : '#0055ff'}>
             <rect x="3" y="4" width="18" height="16" rx="4" />
-            <path d="M10 8l5 4-5 4V8z" fill="#ffffff" />
+            <path d="M10 8l5 4-5 4V8z" fill={innerColor} />
           </svg>
         );
 
@@ -336,7 +338,7 @@ export const PlatformPillsBar: React.FC<PlatformPillsBarProps> = ({
         return (
           <svg width={iconSize} height={iconSize} viewBox="0 0 24 24" fill={isActive ? '#ffffff' : '#7c3aed'}>
             <rect x="3" y="4" width="18" height="16" rx="4" />
-            <text x="12" y="15" fill="#ffffff" fontSize="9" fontWeight="800" textAnchor="middle" fontFamily="sans-serif">FV</text>
+            <text x="12" y="15" fill={innerColor} fontSize="9" fontWeight="800" textAnchor="middle" fontFamily="sans-serif">FV</text>
           </svg>
         );
 
@@ -344,7 +346,7 @@ export const PlatformPillsBar: React.FC<PlatformPillsBarProps> = ({
         return (
           <svg width={iconSize} height={iconSize} viewBox="0 0 24 24" fill={isActive ? '#ffffff' : '#b92b27'}>
             <rect x="3" y="3" width="18" height="18" rx="4" />
-            <text x="12" y="16" fill="#ffffff" fontSize="13" fontWeight="900" textAnchor="middle" fontFamily="serif">Q</text>
+            <text x="12" y="16" fill={innerColor} fontSize="13" fontWeight="900" textAnchor="middle" fontFamily="serif">Q</text>
           </svg>
         );
 
@@ -352,7 +354,7 @@ export const PlatformPillsBar: React.FC<PlatformPillsBarProps> = ({
         return (
           <svg width={iconSize} height={iconSize} viewBox="0 0 24 24" fill={isActive ? '#ffffff' : '#002b7f'}>
             <rect x="3" y="3" width="18" height="18" rx="4" />
-            <text x="12" y="15" fill="#ffffff" fontSize="11" fontWeight="800" textAnchor="middle" fontFamily="sans-serif">R</text>
+            <text x="12" y="15" fill={innerColor} fontSize="11" fontWeight="800" textAnchor="middle" fontFamily="sans-serif">R</text>
           </svg>
         );
 
@@ -360,7 +362,7 @@ export const PlatformPillsBar: React.FC<PlatformPillsBarProps> = ({
         return (
           <svg width={iconSize} height={iconSize} viewBox="0 0 24 24" fill={isActive ? '#ffffff' : '#fc3c44'}>
             <circle cx="12" cy="12" r="10" />
-            <path d="M15 8v5.5a2 2 0 1 1-1.5-1.9V9.5l-4 1V14a2 2 0 1 1-1.5-1.9V8.5l7-1.5z" fill="#ffffff" />
+            <path d="M15 8v5.5a2 2 0 1 1-1.5-1.9V9.5l-4 1V14a2 2 0 1 1-1.5-1.9V8.5l7-1.5z" fill={innerColor} />
           </svg>
         );
 
@@ -368,7 +370,7 @@ export const PlatformPillsBar: React.FC<PlatformPillsBarProps> = ({
         return (
           <svg width={iconSize} height={iconSize} viewBox="0 0 24 24" fill={isActive ? '#ffffff' : isDark ? '#f8fafc' : '#000000'}>
             <rect x="3" y="3" width="18" height="18" rx="4" />
-            <text x="12" y="16" fill={isDark && !isActive ? '#0f172a' : '#ffffff'} fontSize="12" fontWeight="900" textAnchor="middle" fontFamily="serif">M</text>
+            <text x="12" y="16" fill={isActive ? '#2563eb' : isDark ? '#0f172a' : '#ffffff'} fontSize="12" fontWeight="900" textAnchor="middle" fontFamily="serif">M</text>
           </svg>
         );
 
@@ -450,6 +452,7 @@ export const PlatformPillsBar: React.FC<PlatformPillsBarProps> = ({
           fontSize: btnFontSize,
           letterSpacing: '-0.1px',
           cursor: 'pointer',
+          outline: 'none',
           whiteSpace: 'nowrap',
           boxShadow: isActive
             ? '0 3px 12px rgba(37, 99, 235, 0.35)'
@@ -557,6 +560,7 @@ export const PlatformPillsBar: React.FC<PlatformPillsBarProps> = ({
               fontWeight: selectedPlatform.toLowerCase() === p.toLowerCase() ? 700 : 600,
               fontSize: '0.84rem',
               cursor: 'pointer',
+              outline: 'none',
               whiteSpace: 'nowrap',
               overflow: 'hidden',
               textOverflow: 'ellipsis',
