@@ -56,8 +56,32 @@ export class OrdersController {
       return;
     }
 
-    const charge = Number(((quantity / 1000) * service.customRate).toFixed(4));
-    const originalCost = Number(((quantity / 1000) * service.originalRate).toFixed(4));
+    let dripRuns: number | undefined;
+    let dripInterval: number | undefined;
+    if (runs !== undefined || interval !== undefined) {
+      if (!service.dripfeed) {
+        res.status(400).json({
+          success: false,
+          error: 'Drip-feed is not supported for this service',
+        });
+        return;
+      }
+      const parsedRuns = Number(runs);
+      const parsedInterval = Number(interval);
+      if (!Number.isInteger(parsedRuns) || parsedRuns < 1 || !Number.isInteger(parsedInterval) || parsedInterval < 1) {
+        res.status(400).json({
+          success: false,
+          error: 'Drip-feed requires valid positive integer runs and interval (minutes)',
+        });
+        return;
+      }
+      dripRuns = parsedRuns;
+      dripInterval = parsedInterval;
+    }
+
+    const totalQuantity = dripRuns && dripRuns > 1 ? quantity * dripRuns : quantity;
+    const charge = Number(((totalQuantity / 1000) * service.customRate).toFixed(4));
+    const originalCost = Number(((totalQuantity / 1000) * service.originalRate).toFixed(4));
     const profit = Number((charge - originalCost).toFixed(4));
 
     // 1. Verify user exists and has enough funds BEFORE sending order to provider
@@ -81,8 +105,8 @@ export class OrdersController {
         service: service.externalId,
         link,
         quantity,
-        runs,
-        interval,
+        runs: dripRuns,
+        interval: dripInterval,
       });
     } catch (netErr: any) {
       console.error(`[${providerId}] order connection error:`, netErr?.message || netErr);
@@ -116,12 +140,13 @@ export class OrdersController {
     }
 
     // 4. Provider accepted! Now atomically debit user balance
+    const dripDesc = dripRuns && dripRuns > 1 ? ` (${quantity.toLocaleString()} x ${dripRuns} runs @ ${dripInterval}m)` : '';
     const debitResult = await db.adjustUserBalance(
       req.user.id,
       -charge,
       'ORDER_CHARGE',
       undefined,
-      `Order: ${service.name.slice(0, 40)} (Qty: ${quantity.toLocaleString()})`
+      `Order: ${service.name.slice(0, 40)} (Qty: ${totalQuantity.toLocaleString()}${dripDesc})`
     );
 
     if (!debitResult.success) {
@@ -150,7 +175,7 @@ export class OrdersController {
       category: service.category,
       platform: service.platform,
       link,
-      quantity,
+      quantity: totalQuantity,
       ratePerThousand: service.customRate,
       charge,
       originalCost,
@@ -181,7 +206,7 @@ export class OrdersController {
       provider: providerId,
       username: req.user.username,
       serviceName: service.name,
-      quantity,
+      quantity: totalQuantity,
       charge,
       profit,
     });

@@ -720,7 +720,7 @@ class DatabaseService {
                         customRate: svc.customRate < newOriginalRate ? newCustomRate : svc.customRate,
                         min: parseInt(String(raw.min || svc.min), 10),
                         max: parseInt(String(raw.max || svc.max), 10),
-                        dripfeed: Boolean(raw.dripfeed),
+                        dripfeed: this.detectDripfeed(raw),
                         refill: this.detectRefill(raw),
                         cancel: this.detectCancel(raw),
                         description: raw.desc || raw.description || raw.details || raw.info || svc.description || '',
@@ -856,7 +856,7 @@ class DatabaseService {
                 max: parseInt(String(raw.max || '10000'), 10),
                 type: raw.type || 'Default',
                 isActive,
-                dripfeed: Boolean(raw.dripfeed),
+                dripfeed: this.detectDripfeed(raw),
                 refill: override?.refill !== undefined ? Boolean(override.refill) : this.detectRefill(raw),
                 cancel: override?.cancel !== undefined ? Boolean(override.cancel) : this.detectCancel(raw),
                 description: raw.desc || raw.description || raw.details || raw.info || raw.service_description || '',
@@ -935,7 +935,7 @@ class DatabaseService {
                 max: parseInt(String(raw.max || '10000'), 10),
                 type: raw.type || 'Default',
                 isActive: options.isActive !== undefined ? options.isActive : true,
-                dripfeed: Boolean(raw.dripfeed),
+                dripfeed: this.detectDripfeed(raw),
                 refill: this.detectRefill(raw),
                 cancel: this.detectCancel(raw),
                 description: raw.desc || raw.description || raw.details || raw.info || raw.service_description || '',
@@ -1233,6 +1233,24 @@ class DatabaseService {
         if (combined.includes('threads'))
             return 'Threads';
         return 'Other';
+    }
+    detectDripfeed(raw) {
+        if (raw.dripfeed === true ||
+            raw.dripfeed === 'true' ||
+            raw.dripfeed === 1 ||
+            raw.dripfeed === '1' ||
+            raw.dripfeed === 'yes') {
+            return true;
+        }
+        if (raw.dripfeed === false ||
+            raw.dripfeed === 'false' ||
+            raw.dripfeed === 0 ||
+            raw.dripfeed === '0' ||
+            raw.dripfeed === 'no') {
+            return false;
+        }
+        const typeStr = String(raw.type || '').toLowerCase();
+        return typeStr.includes('drip');
     }
     detectRefill(raw) {
         if (raw.refill === true || raw.refill === 'true' || raw.refill === 1 || raw.refill === '1') {

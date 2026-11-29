@@ -570,6 +570,8 @@ export const NewOrderView: React.FC<NewOrderViewProps> = ({
   const [link, setLink] = useState('');
   const [quantity, setQuantity] = useState<number>(1000);
   const [dripFeed, setDripFeed] = useState<boolean>(false);
+  const [dripRuns, setDripRuns] = useState<number>(2);
+  const [dripInterval, setDripInterval] = useState<number>(60);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [message, setMessage] = useState<{ text: string; type: 'success' | 'error' } | null>(null);
 
@@ -707,8 +709,17 @@ export const NewOrderView: React.FC<NewOrderViewProps> = ({
     }
   }, [preselectedService, allServices]);
 
+  useEffect(() => {
+    if (!selectedService?.dripfeed) {
+      setDripFeed(false);
+    }
+  }, [selectedService?.id, selectedService?.dripfeed]);
+
+  const isDripActive = Boolean(dripFeed && selectedService?.dripfeed);
+  const effectiveRuns = isDripActive ? Math.max(1, Math.floor(dripRuns || 1)) : 1;
+  const totalQuantity = quantity * effectiveRuns;
   const charge = selectedService
-    ? Number(((quantity / 1000) * selectedService.customRate).toFixed(4))
+    ? Number(((totalQuantity / 1000) * selectedService.customRate).toFixed(4))
     : 0;
 
   // Format the service search result row matching the user's screenshot
@@ -730,6 +741,9 @@ export const NewOrderView: React.FC<NewOrderViewProps> = ({
       setSelectedPlatform(s.platform);
     }
     setQuantity(s.min || 1000);
+    if (!s.dripfeed) {
+      setDripFeed(false);
+    }
     setServiceSearch('');
     setIsSearchOpen(false);
   };
@@ -763,6 +777,11 @@ export const NewOrderView: React.FC<NewOrderViewProps> = ({
       return;
     }
 
+    if (isDripActive && (!Number.isInteger(dripRuns) || dripRuns < 2 || !Number.isInteger(dripInterval) || dripInterval < 1)) {
+      setMessage({ text: 'Drip-feed requires at least 2 runs and an interval of at least 1 minute.', type: 'error' });
+      return;
+    }
+
     if (user && user.balance < charge) {
       setMessage({
         text: `Insufficient balance ($${user.balance.toFixed(3)}). Need $${charge.toFixed(3)}. Please add funds.`,
@@ -777,6 +796,7 @@ export const NewOrderView: React.FC<NewOrderViewProps> = ({
         serviceId: selectedService.id,
         link: link.trim(),
         quantity,
+        ...(isDripActive ? { runs: dripRuns, interval: dripInterval } : {}),
       });
 
       if (res.success && res.order) {
@@ -784,6 +804,7 @@ export const NewOrderView: React.FC<NewOrderViewProps> = ({
         refreshProfile();
         refreshConfig();
         setLink('');
+        setDripFeed(false);
         onOrderSuccess();
       } else {
         setMessage({ text: res.error || 'Failed to place order', type: 'error' });
@@ -1171,22 +1192,109 @@ export const NewOrderView: React.FC<NewOrderViewProps> = ({
                   </div>
                 </div>
 
-                {/* Drip-feed Checkbox matching Screenshot 1 */}
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 18 }}>
-                  <input
-                    type="checkbox"
-                    id="dripFeedCheck"
-                    checked={dripFeed}
-                    onChange={(e) => setDripFeed(e.target.checked)}
-                    style={{ width: 16, height: 16, cursor: 'pointer', accentColor: '#2563eb' }}
-                  />
-                  <label
-                    htmlFor="dripFeedCheck"
-                    style={{ fontSize: '0.88rem', color: isDark ? '#cbd5e1' : '#334155', cursor: 'pointer', userSelect: 'none' }}
-                  >
-                    Drip-feed
-                  </label>
-                </div>
+                {/* Drip-feed Checkbox & Controls (shown only when selected service supports Drip-feed) */}
+                {selectedService?.dripfeed && (
+                  <div style={{ marginBottom: 18 }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                      <input
+                        type="checkbox"
+                        id="dripFeedCheck"
+                        checked={dripFeed}
+                        onChange={(e) => setDripFeed(e.target.checked)}
+                        style={{ width: 16, height: 16, cursor: 'pointer', accentColor: '#2563eb' }}
+                      />
+                      <label
+                        htmlFor="dripFeedCheck"
+                        style={{ fontSize: '0.88rem', fontWeight: 600, color: isDark ? '#cbd5e1' : '#334155', cursor: 'pointer', userSelect: 'none' }}
+                      >
+                        Drip-feed
+                      </label>
+                    </div>
+
+                    {dripFeed && (
+                      <div
+                        style={{
+                          marginTop: 12,
+                          padding: '14px',
+                          borderRadius: 10,
+                          border: isDark ? '1px solid #334155' : '1px solid #cbd5e1',
+                          background: isDark ? 'rgba(15, 23, 42, 0.65)' : '#f8fafc',
+                          display: 'grid',
+                          gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))',
+                          gap: 12,
+                        }}
+                      >
+                        <div>
+                          <label className="form-label" style={{ fontSize: '0.8rem', fontWeight: 600, marginBottom: 4, color: isDark ? '#cbd5e1' : '#334155' }}>
+                            Runs
+                          </label>
+                          <input
+                            type="number"
+                            className="form-input"
+                            min={2}
+                            max={1000}
+                            value={dripRuns}
+                            onChange={(e) => setDripRuns(Math.max(1, parseInt(e.target.value, 10) || 2))}
+                            style={{
+                              borderRadius: 8,
+                              borderColor: isDark ? '#334155' : '#e2e8f0',
+                              background: isDark ? '#0f172a' : '#ffffff',
+                              color: isDark ? '#f8fafc' : '#1e293b',
+                              fontSize: '0.88rem',
+                              padding: '8px 12px',
+                            }}
+                            required
+                          />
+                        </div>
+
+                        <div>
+                          <label className="form-label" style={{ fontSize: '0.8rem', fontWeight: 600, marginBottom: 4, color: isDark ? '#cbd5e1' : '#334155' }}>
+                            Interval (minutes)
+                          </label>
+                          <input
+                            type="number"
+                            className="form-input"
+                            min={1}
+                            max={10080}
+                            value={dripInterval}
+                            onChange={(e) => setDripInterval(Math.max(1, parseInt(e.target.value, 10) || 1))}
+                            style={{
+                              borderRadius: 8,
+                              borderColor: isDark ? '#334155' : '#e2e8f0',
+                              background: isDark ? '#0f172a' : '#ffffff',
+                              color: isDark ? '#f8fafc' : '#1e293b',
+                              fontSize: '0.88rem',
+                              padding: '8px 12px',
+                            }}
+                            required
+                          />
+                        </div>
+
+                        <div>
+                          <label className="form-label" style={{ fontSize: '0.8rem', fontWeight: 600, marginBottom: 4, color: isDark ? '#cbd5e1' : '#334155' }}>
+                            Total quantity
+                          </label>
+                          <input
+                            type="text"
+                            readOnly
+                            className="form-input"
+                            value={totalQuantity.toLocaleString()}
+                            style={{
+                              borderRadius: 8,
+                              borderColor: isDark ? '#334155' : '#e2e8f0',
+                              background: isDark ? '#020617' : '#f1f5f9',
+                              color: isDark ? '#38bdf8' : '#0f172a',
+                              fontWeight: 700,
+                              fontSize: '0.88rem',
+                              padding: '8px 12px',
+                              cursor: 'not-allowed',
+                            }}
+                          />
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                )}
 
                 {/* Charge Readonly Input Box matching Screenshot 1 */}
                 <div className="form-group" style={{ marginBottom: 22 }}>

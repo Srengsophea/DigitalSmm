@@ -26,19 +26,28 @@ export const OrderModal: React.FC<OrderModalProps> = ({
   const { refreshConfig } = useSiteConfig();
   const [link, setLink] = useState('');
   const [quantity, setQuantity] = useState<number>(1000);
+  const [dripFeed, setDripFeed] = useState(false);
+  const [dripRuns, setDripRuns] = useState<number>(2);
+  const [dripInterval, setDripInterval] = useState<number>(60);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   useEffect(() => {
     if (service) {
       setQuantity(Math.max(service.min, 1000));
+      setDripFeed(false);
+      setDripRuns(2);
+      setDripInterval(60);
       setErrorMessage(null);
     }
   }, [service]);
 
   if (!isOpen || !service) return null;
 
-  const totalCharge = Number(((quantity / 1000) * service.customRate).toFixed(4));
+  const isDripActive = Boolean(dripFeed && service.dripfeed);
+  const effectiveRuns = isDripActive ? Math.max(1, Math.floor(dripRuns || 1)) : 1;
+  const totalQuantity = quantity * effectiveRuns;
+  const totalCharge = Number(((totalQuantity / 1000) * service.customRate).toFixed(4));
   const hasEnoughBalance = user ? user.balance >= totalCharge : false;
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -65,6 +74,11 @@ export const OrderModal: React.FC<OrderModalProps> = ({
       return;
     }
 
+    if (isDripActive && (!Number.isInteger(dripRuns) || dripRuns < 2 || !Number.isInteger(dripInterval) || dripInterval < 1)) {
+      setErrorMessage('Drip-feed requires at least 2 runs and an interval of at least 1 minute.');
+      return;
+    }
+
     if (!hasEnoughBalance) {
       setErrorMessage(`Insufficient balance. Please deposit at least $${(totalCharge - (user?.balance || 0)).toFixed(3)} to place this order.`);
       return;
@@ -76,6 +90,7 @@ export const OrderModal: React.FC<OrderModalProps> = ({
         serviceId: service.id,
         link: link.trim(),
         quantity,
+        ...(isDripActive ? { runs: dripRuns, interval: dripInterval } : {}),
       });
 
       if (res.success) {
@@ -201,12 +216,71 @@ export const OrderModal: React.FC<OrderModalProps> = ({
               </div>
             </div>
 
+            {/* Drip-feed Options (only when provider service supports Drip-feed) */}
+            {service.dripfeed && (
+              <div className="form-group" style={{ marginTop: 12 }}>
+                <label style={{ display: 'inline-flex', alignItems: 'center', gap: 8, cursor: 'pointer', fontWeight: 600 }}>
+                  <input
+                    type="checkbox"
+                    checked={dripFeed}
+                    onChange={(e) => setDripFeed(e.target.checked)}
+                    style={{ width: 16, height: 16, accentColor: '#2563eb' }}
+                  />
+                  <span>Drip-feed delivery</span>
+                </label>
+
+                {dripFeed && (
+                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 10, marginTop: 10 }}>
+                    <div>
+                      <label className="form-label" style={{ fontSize: '0.78rem' }}>Runs</label>
+                      <input
+                        type="number"
+                        className="form-input"
+                        min={2}
+                        max={1000}
+                        value={dripRuns}
+                        onChange={(e) => setDripRuns(Math.max(1, parseInt(e.target.value, 10) || 2))}
+                        required
+                      />
+                    </div>
+                    <div>
+                      <label className="form-label" style={{ fontSize: '0.78rem' }}>Interval (min)</label>
+                      <input
+                        type="number"
+                        className="form-input"
+                        min={1}
+                        max={10080}
+                        value={dripInterval}
+                        onChange={(e) => setDripInterval(Math.max(1, parseInt(e.target.value, 10) || 1))}
+                        required
+                      />
+                    </div>
+                    <div>
+                      <label className="form-label" style={{ fontSize: '0.78rem' }}>Total Qty</label>
+                      <input
+                        type="text"
+                        readOnly
+                        className="form-input"
+                        value={totalQuantity.toLocaleString()}
+                      />
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+
             {/* Price & Wallet Summary Box */}
             <div className="price-summary-box">
               <div className="summary-row">
                 <span style={{ color: 'var(--text-secondary)' }}>Calculated Rate:</span>
                 <span>${service.customRate.toFixed(3)} per 1,000</span>
               </div>
+              {isDripActive && (
+                <div className="summary-row">
+                  <span style={{ color: 'var(--text-secondary)' }}>Drip-feed Total:</span>
+                  <span>{quantity.toLocaleString()} × {effectiveRuns} runs = {totalQuantity.toLocaleString()}</span>
+                </div>
+              )}
               <div className="summary-row">
                 <span style={{ color: 'var(--text-secondary)' }}>Your Available Balance:</span>
                 <span style={{ color: isAuthenticated ? 'var(--success-light)' : 'var(--text-muted)', fontWeight: 600 }}>

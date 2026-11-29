@@ -74,8 +74,25 @@ class ApiV2Controller {
                     res.status(400).json({ error: `Quantity must be between ${service.min} and ${service.max}` });
                     return;
                 }
-                const charge = Number(((quantity / 1000) * service.customRate).toFixed(4));
-                const originalCost = Number(((quantity / 1000) * service.originalRate).toFixed(4));
+                let dripRuns;
+                let dripInterval;
+                if (req.body.runs !== undefined || req.body.interval !== undefined) {
+                    if (!service.dripfeed) {
+                        res.status(400).json({ error: 'Drip-feed is not supported for this service' });
+                        return;
+                    }
+                    const parsedRuns = parseInt(req.body.runs, 10);
+                    const parsedInterval = parseInt(req.body.interval, 10);
+                    if (isNaN(parsedRuns) || parsedRuns < 1 || isNaN(parsedInterval) || parsedInterval < 1) {
+                        res.status(400).json({ error: 'Drip-feed requires valid positive integer runs and interval' });
+                        return;
+                    }
+                    dripRuns = parsedRuns;
+                    dripInterval = parsedInterval;
+                }
+                const totalQuantity = dripRuns && dripRuns > 1 ? quantity * dripRuns : quantity;
+                const charge = Number(((totalQuantity / 1000) * service.customRate).toFixed(4));
+                const originalCost = Number(((totalQuantity / 1000) * service.originalRate).toFixed(4));
                 const profit = Number((charge - originalCost).toFixed(4));
                 const freshUser = db.getUserById(user.id);
                 if (!freshUser || freshUser.balance < charge) {
@@ -89,8 +106,8 @@ class ApiV2Controller {
                         service: service.externalId,
                         link,
                         quantity,
-                        runs: req.body.runs ? parseInt(req.body.runs, 10) : undefined,
-                        interval: req.body.interval ? parseInt(req.body.interval, 10) : undefined,
+                        runs: dripRuns,
+                        interval: dripInterval,
                     });
                 }
                 catch (err) {
@@ -101,7 +118,7 @@ class ApiV2Controller {
                     res.status(400).json({ error: (0, privacy_1.sanitizeUpstreamError)(providerResult?.error, 'Order could not be processed') });
                     return;
                 }
-                const debit = await db.adjustUserBalance(user.id, -charge, 'ORDER_CHARGE', undefined, `API Order: ${service.name} (Qty: ${quantity})`);
+                const debit = await db.adjustUserBalance(user.id, -charge, 'ORDER_CHARGE', undefined, `API Order: ${service.name} (Qty: ${totalQuantity})`);
                 if (!debit.success) {
                     res.status(400).json({ error: 'Insufficient funds' });
                     return;
@@ -117,7 +134,7 @@ class ApiV2Controller {
                     category: service.category,
                     platform: service.platform,
                     link,
-                    quantity,
+                    quantity: totalQuantity,
                     ratePerThousand: service.customRate,
                     charge,
                     originalCost,
@@ -131,7 +148,7 @@ class ApiV2Controller {
                     provider: providerId,
                     username: user.username,
                     serviceName: service.name,
-                    quantity,
+                    quantity: totalQuantity,
                     charge,
                     profit,
                 });
