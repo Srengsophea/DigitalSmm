@@ -639,5 +639,53 @@ class AdminController {
         await db.logAudit('SERVICES_BULK_DELETED', `Admin ${req.user?.username} deleted ${count} services from catalog`, req.ip || '127.0.0.1', req.user?.id, req.user?.username);
         res.json({ success: true, message: `Deleted ${count} services from catalog`, count });
     }
+    /**
+     * Delete services matching provider, category, platform, status, or keyword filters
+     */
+    static async deleteServicesByFilter(req, res) {
+        const db = db_service_1.DatabaseService.getInstance();
+        const { provider, category, platform, status, search, all } = req.body || {};
+        const hasCriterion = Boolean(all) ||
+            (provider && provider !== 'All') ||
+            (category && category !== 'All') ||
+            (platform && platform !== 'All') ||
+            (status && status !== 'all') ||
+            Boolean(search && String(search).trim());
+        if (!hasCriterion) {
+            res.status(400).json({
+                success: false,
+                error: 'Specify at least one removal filter (provider, category, platform, status, search, or all)',
+            });
+            return;
+        }
+        const count = await db.deleteServicesByFilter({
+            provider,
+            category,
+            platform,
+            status,
+            search,
+            all: Boolean(all),
+        });
+        const summaryParts = [];
+        if (all)
+            summaryParts.push('ALL services');
+        if (provider && provider !== 'All')
+            summaryParts.push(`provider=${provider}`);
+        if (category && category !== 'All')
+            summaryParts.push(`category="${category}"`);
+        if (platform && platform !== 'All')
+            summaryParts.push(`platform=${platform}`);
+        if (status && status !== 'all')
+            summaryParts.push(`status=${status}`);
+        if (search && String(search).trim())
+            summaryParts.push(`search="${String(search).trim()}"`);
+        await db.logAudit('SERVICES_FILTER_DELETED', `Admin ${req.user?.username} removed ${count} services (${summaryParts.join(', ')})`, req.ip || '127.0.0.1', req.user?.id, req.user?.username);
+        res.json({
+            success: true,
+            message: `Removed ${count} matching services from catalog`,
+            count,
+            remainingCount: db.getServices().length,
+        });
+    }
 }
 exports.AdminController = AdminController;

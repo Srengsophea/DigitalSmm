@@ -18,6 +18,7 @@ router.post('/services/markup', (0, validator_1.validateBody)(validator_1.update
 router.post('/services/auto-fix-margins', admin_controller_1.AdminController.autoFixMargins);
 router.post('/services/bulk-status', (0, validator_1.validateBody)(validator_1.bulkStatusSchema), admin_controller_1.AdminController.bulkUpdateServiceStatus);
 router.post('/services/bulk-delete', admin_controller_1.AdminController.bulkDeleteServices);
+router.post('/services/delete-by-filter', admin_controller_1.AdminController.deleteServicesByFilter);
 router.post('/services/import', admin_controller_1.AdminController.importServices);
 // Providers Management
 router.get('/providers', admin_controller_1.AdminController.getProviders);

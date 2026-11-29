@@ -891,6 +891,50 @@ class DatabaseService {
         }
         return deletedCount;
     }
+    async deleteServicesByFilter(filters) {
+        await this.getServicesAsync();
+        if (!this.data.services)
+            this.data.services = [];
+        const provider = filters.provider && filters.provider !== 'All' ? filters.provider.toLowerCase().trim() : '';
+        const category = filters.category && filters.category !== 'All' ? filters.category.toLowerCase().trim() : '';
+        const platform = filters.platform && filters.platform !== 'All' ? filters.platform.toLowerCase().trim() : '';
+        const status = filters.status && filters.status !== 'all' ? filters.status : '';
+        const search = filters.search ? filters.search.toLowerCase().trim() : '';
+        const deleteAll = Boolean(filters.all);
+        if (!deleteAll && !provider && !category && !platform && !status && !search) {
+            return 0;
+        }
+        const matchesTarget = (s) => {
+            if (deleteAll)
+                return true;
+            if (provider && (s.provider || 'smmfollows').toLowerCase() !== provider)
+                return false;
+            if (category && (s.category || '').toLowerCase() !== category)
+                return false;
+            if (platform && (s.platform || '').toLowerCase() !== platform)
+                return false;
+            if (status === 'active' && !s.isActive)
+                return false;
+            if (status === 'disabled' && s.isActive)
+                return false;
+            if (status === 'loss' && Number(s.customRate || 0) >= Number(s.originalRate || 0))
+                return false;
+            if (search) {
+                const hay = `${s.name || ''} ${s.category || ''} ${s.externalId || ''} ${s.id || ''}`.toLowerCase();
+                if (!hay.includes(search))
+                    return false;
+            }
+            return true;
+        };
+        const initialLen = this.data.services.length;
+        this.data.services = this.data.services.filter((s) => !matchesTarget(s));
+        const deletedCount = initialLen - this.data.services.length;
+        this.inMemoryServices = [...this.data.services];
+        if (deletedCount > 0) {
+            await this.persist();
+        }
+        return deletedCount;
+    }
     async updateService(id, updates) {
         await this.getServicesAsync();
         const numId = Number(id);

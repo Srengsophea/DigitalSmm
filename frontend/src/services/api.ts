@@ -415,6 +415,21 @@ export const api = {
       });
       return handleResponse<any>(res);
     },
+    async deleteServicesByFilter(filters: {
+      provider?: string;
+      category?: string;
+      platform?: string;
+      status?: 'all' | 'active' | 'disabled' | 'loss';
+      search?: string;
+      all?: boolean;
+    }) {
+      const res = await fetch(`${API_BASE}/admin/services/delete-by-filter`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...getAuthHeader() },
+        body: JSON.stringify(filters),
+      });
+      return handleResponse<any>(res);
+    },
     async importServices(payload: {
       providerId: string;
       mode?: 'all' | 'category' | 'selected' | 'single';

@@ -87,6 +87,14 @@ export const AdminDashboard: React.FC = () => {
   const [isLoadingServices, setIsLoadingServices] = useState(true);
   const [isSyncing, setIsSyncing] = useState(false);
   const [isImportModalOpen, setIsImportModalOpen] = useState(false);
+  const [isRemoveModalOpen, setIsRemoveModalOpen] = useState(false);
+  const [removeMode, setRemoveMode] = useState<'provider' | 'category' | 'platform' | 'other'>('provider');
+  const [removeProvider, setRemoveProvider] = useState<string>('All');
+  const [removeCategory, setRemoveCategory] = useState<string>('All');
+  const [removePlatform, setRemovePlatform] = useState<string>('All');
+  const [removeOtherType, setRemoveOtherType] = useState<'disabled' | 'loss' | 'keyword' | 'all'>('disabled');
+  const [removeKeyword, setRemoveKeyword] = useState<string>('');
+  const [isRemovingByFilter, setIsRemovingByFilter] = useState(false);
 
   // Filters & Search for Services
   const [searchQuery, setSearchQuery] = useState('');
@@ -559,6 +567,7 @@ export const AdminDashboard: React.FC = () => {
       if (res?.success) {
         showToast(res.message || 'Service deleted from catalog', 'success');
         setServices((prev) => prev.filter((s) => s.id !== serviceId && String(s.externalId) !== serviceId));
+        refreshConfig();
       }
     } catch (err: any) {
       showToast(err.message || 'Failed to delete service', 'error');
@@ -579,11 +588,181 @@ export const AdminDashboard: React.FC = () => {
         const idSet = new Set(selectedIds);
         setServices((prev) => prev.filter((s) => !idSet.has(s.id)));
         setSelectedIds([]);
+        refreshConfig();
       }
     } catch (err: any) {
       showToast(err.message || 'Bulk delete failed', 'error');
     } finally {
       setIsBulkActionLoading(false);
+    }
+  };
+
+  const hasActiveServiceFilter =
+    filterProvider !== 'All' ||
+    filterCategory !== 'All' ||
+    filterPlatform !== 'All' ||
+    filterStatus !== 'all' ||
+    searchQuery.trim().length > 0;
+
+  const removeModalMatches = useMemo(() => {
+    if (removeMode === 'provider') {
+      if (!removeProvider || removeProvider === 'All') return [];
+      return services.filter((s) => (s.provider || 'smmfollows').toLowerCase() === removeProvider.toLowerCase());
+    }
+    if (removeMode === 'category') {
+      if (!removeCategory || removeCategory === 'All') return [];
+      return services.filter(
+        (s) =>
+          (removeProvider === 'All' || (s.provider || 'smmfollows').toLowerCase() === removeProvider.toLowerCase()) &&
+          (s.category || '').toLowerCase() === removeCategory.toLowerCase()
+      );
+    }
+    if (removeMode === 'platform') {
+      if (!removePlatform || removePlatform === 'All') return [];
+      return services.filter(
+        (s) =>
+          (removeProvider === 'All' || (s.provider || 'smmfollows').toLowerCase() === removeProvider.toLowerCase()) &&
+          (s.platform || '').toLowerCase() === removePlatform.toLowerCase()
+      );
+    }
+    // other mode
+    return services.filter((s) => {
+      if (removeProvider !== 'All' && (s.provider || 'smmfollows').toLowerCase() !== removeProvider.toLowerCase()) {
+        return false;
+      }
+      if (removeOtherType === 'all') return true;
+      if (removeOtherType === 'disabled') return !s.isActive;
+      if (removeOtherType === 'loss') return Number(s.customRate || 0) < Number(s.originalRate || 0);
+      if (removeOtherType === 'keyword') {
+        const kw = removeKeyword.trim().toLowerCase();
+        if (!kw) return false;
+        return `${s.name || ''} ${s.category || ''} ${s.externalId || ''} ${s.id || ''}`.toLowerCase().includes(kw);
+      }
+      return false;
+    });
+  }, [services, removeMode, removeProvider, removeCategory, removePlatform, removeOtherType, removeKeyword]);
+
+  const removeModalCategories = useMemo(() => {
+    const map = new Map<string, number>();
+    services.forEach((s) => {
+      if (removeProvider !== 'All' && (s.provider || 'smmfollows').toLowerCase() !== removeProvider.toLowerCase()) {
+        return;
+      }
+      const cat = s.category || 'Uncategorized';
+      map.set(cat, (map.get(cat) || 0) + 1);
+    });
+    return Array.from(map.entries()).sort((a, b) => a[0].localeCompare(b[0]));
+  }, [services, removeProvider]);
+
+  const removeModalPlatforms = useMemo(() => {
+    const map = new Map<string, number>();
+    services.forEach((s) => {
+      if (removeProvider !== 'All' && (s.provider || 'smmfollows').toLowerCase() !== removeProvider.toLowerCase()) {
+        return;
+      }
+      const plat = s.platform || 'Other';
+      map.set(plat, (map.get(plat) || 0) + 1);
+    });
+    return Array.from(map.entries()).sort((a, b) => a[0].localeCompare(b[0]));
+  }, [services, removeProvider]);
+
+  const providerCounts = useMemo(() => {
+    const map = new Map<string, number>();
+    services.forEach((s) => {
+      const pid = (s.provider || 'smmfollows').toLowerCase();
+      map.set(pid, (map.get(pid) || 0) + 1);
+    });
+    return map;
+  }, [services]);
+
+  const handleDeleteMatchingFilterBar = async () => {
+    if (!hasActiveServiceFilter || filteredServices.length === 0) return;
+    const desc: string[] = [];
+    if (filterProvider !== 'All') desc.push(`Provider: ${filterProvider.toUpperCase()}`);
+    if (filterPlatform !== 'All') desc.push(`Platform: ${filterPlatform}`);
+    if (filterCategory !== 'All') desc.push(`Category: ${filterCategory}`);
+    if (filterStatus !== 'all') desc.push(`Status: ${filterStatus}`);
+    if (searchQuery.trim()) desc.push(`Search: "${searchQuery.trim()}"`);
+
+    if (!window.confirm(`Remove all ${filteredServices.length.toLocaleString()} matching services?\n\nFilters:\n- ${desc.join('\n- ')}`)) {
+      return;
+    }
+
+    setIsRemovingByFilter(true);
+    try {
+      const res = await api.admin.deleteServicesByFilter({
+        provider: filterProvider,
+        category: filterCategory,
+        platform: filterPlatform,
+        status: filterStatus,
+        search: searchQuery.trim() || undefined,
+      });
+      if (res?.success) {
+        showToast(res.message || `Removed ${res.count} matching services`, 'success');
+        setSelectedIds([]);
+        await Promise.all([fetchServices(), fetchStatsAndMeta()]);
+      }
+    } catch (err: any) {
+      showToast(err.message || 'Failed to remove matching services', 'error');
+    } finally {
+      setIsRemovingByFilter(false);
+    }
+  };
+
+  const handleConfirmModalRemove = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (removeModalMatches.length === 0) {
+      showToast('No services match the selected removal filter', 'error');
+      return;
+    }
+
+    const label =
+      removeMode === 'provider'
+        ? `ALL ${removeModalMatches.length.toLocaleString()} services from provider ${removeProvider.toUpperCase()}`
+        : removeMode === 'category'
+        ? `ALL ${removeModalMatches.length.toLocaleString()} services in category "${removeCategory}"`
+        : removeMode === 'platform'
+        ? `ALL ${removeModalMatches.length.toLocaleString()} ${removePlatform} services`
+        : `${removeModalMatches.length.toLocaleString()} matching services (${removeOtherType})`;
+
+    if (!window.confirm(`Are you sure you want to permanently remove ${label}?`)) {
+      return;
+    }
+    if (removeMode === 'other' && removeOtherType === 'all' && removeProvider === 'All') {
+      if (!window.confirm('WARNING: This will delete EVERY service in your catalog! Proceed?')) {
+        return;
+      }
+    }
+
+    const payload: any = {};
+    if (removeProvider !== 'All') payload.provider = removeProvider;
+    if (removeMode === 'category') payload.category = removeCategory;
+    if (removeMode === 'platform') payload.platform = removePlatform;
+    if (removeMode === 'other') {
+      if (removeOtherType === 'all') {
+        if (removeProvider === 'All') payload.all = true;
+      } else if (removeOtherType === 'disabled') {
+        payload.status = 'disabled';
+      } else if (removeOtherType === 'loss') {
+        payload.status = 'loss';
+      } else if (removeOtherType === 'keyword') {
+        payload.search = removeKeyword.trim();
+      }
+    }
+
+    setIsRemovingByFilter(true);
+    try {
+      const res = await api.admin.deleteServicesByFilter(payload);
+      if (res?.success) {
+        showToast(res.message || `Removed ${res.count} services`, 'success');
+        setIsRemoveModalOpen(false);
+        setSelectedIds([]);
+        await Promise.all([fetchServices(), fetchStatsAndMeta()]);
+      }
+    } catch (err: any) {
+      showToast(err.message || 'Failed to remove services', 'error');
+    } finally {
+      setIsRemovingByFilter(false);
     }
   };
 
@@ -1244,21 +1423,47 @@ export const AdminDashboard: React.FC = () => {
               </div>
             )}
 
-            <button
-              type="button"
-              className="btn-admin-primary btn-admin-sm"
-              onClick={() => setIsImportModalOpen(true)}
-              style={{
-                marginLeft: 'auto',
-                display: 'flex',
-                alignItems: 'center',
-                gap: 6,
-                background: 'linear-gradient(135deg, #0284c7, #2563eb)',
-                color: '#fff',
-              }}
-            >
-              <DownloadCloud size={14} /> Import Services from Provider
-            </button>
+            <div style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+              <button
+                type="button"
+                className="btn-admin-secondary btn-admin-sm"
+                onClick={() => {
+                  const defaultProv = providersList[0]?.id || 'smmfollows';
+                  setRemoveMode('provider');
+                  setRemoveProvider(defaultProv);
+                  setRemoveCategory('All');
+                  setRemovePlatform('All');
+                  setRemoveOtherType('disabled');
+                  setRemoveKeyword('');
+                  setIsRemoveModalOpen(true);
+                }}
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 6,
+                  color: '#e11d48',
+                  borderColor: isDark ? 'rgba(225, 29, 72, 0.35)' : '#fecdd3',
+                  background: isDark ? 'rgba(225, 29, 72, 0.12)' : '#fff1f2',
+                }}
+              >
+                <Trash2 size={14} /> Remove Services
+              </button>
+
+              <button
+                type="button"
+                className="btn-admin-primary btn-admin-sm"
+                onClick={() => setIsImportModalOpen(true)}
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 6,
+                  background: 'linear-gradient(135deg, #0284c7, #2563eb)',
+                  color: '#fff',
+                }}
+              >
+                <DownloadCloud size={14} /> Import Services from Provider
+              </button>
+            </div>
           </div>
 
           <div className="admin-panel-body">
@@ -1363,6 +1568,30 @@ export const AdminDashboard: React.FC = () => {
                 <option value={50}>50 / page</option>
                 <option value={100}>100 / page</option>
               </select>
+
+              {hasActiveServiceFilter && filteredServices.length > 0 && (
+                <button
+                  type="button"
+                  className="btn-admin-secondary btn-admin-sm"
+                  onClick={handleDeleteMatchingFilterBar}
+                  disabled={isRemovingByFilter}
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 6,
+                    color: '#e11d48',
+                    borderColor: isDark ? 'rgba(225, 29, 72, 0.4)' : '#fecdd3',
+                    background: isDark ? 'rgba(225, 29, 72, 0.14)' : '#fff1f2',
+                    fontWeight: 700,
+                    whiteSpace: 'nowrap',
+                  }}
+                >
+                  <Trash2 size={14} />
+                  {isRemovingByFilter
+                    ? 'Removing...'
+                    : `Remove Matching (${filteredServices.length.toLocaleString()})`}
+                </button>
+              )}
             </div>
 
             {/* Services Table */}
@@ -3034,6 +3263,282 @@ export const AdminDashboard: React.FC = () => {
           fetchStatsAndMeta();
         }}
       />
+
+      {/* Remove Services by Provider / Category / Platform / Other Modal */}
+      {isRemoveModalOpen && (
+        <div
+          className="admin-modal-overlay"
+          onClick={() => !isRemovingByFilter && setIsRemoveModalOpen(false)}
+        >
+          <div
+            className="admin-modal-card"
+            onClick={(e) => e.stopPropagation()}
+            style={{ maxWidth: 560, width: '94%' }}
+          >
+            <div className="admin-modal-header">
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                <div
+                  style={{
+                    width: 34,
+                    height: 34,
+                    borderRadius: 9,
+                    background: isDark ? 'rgba(225, 29, 72, 0.18)' : '#fff1f2',
+                    color: '#e11d48',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                  }}
+                >
+                  <Trash2 size={18} />
+                </div>
+                <div>
+                  <h3 style={{ margin: 0, fontSize: '1.05rem', fontWeight: 800 }}>
+                    Remove Services from Catalog
+                  </h3>
+                  <p style={{ margin: 0, fontSize: '0.78rem', color: isDark ? '#94a3b8' : '#64748b' }}>
+                    Delete imported services by provider, category, platform, or other rules.
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                className="admin-modal-close"
+                onClick={() => !isRemovingByFilter && setIsRemoveModalOpen(false)}
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            <form onSubmit={handleConfirmModalRemove} className="admin-modal-body" style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+              {/* Mode Selector */}
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', gap: 8 }}>
+                {[
+                  { id: 'provider', label: 'By Provider' },
+                  { id: 'category', label: 'By Category' },
+                  { id: 'platform', label: 'By Platform' },
+                  { id: 'other', label: 'Other Rules' },
+                ].map((tab) => {
+                  const active = removeMode === tab.id;
+                  return (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      onClick={() => {
+                        setRemoveMode(tab.id as any);
+                        if (tab.id === 'provider' && removeProvider === 'All') {
+                          setRemoveProvider(providersList[0]?.id || 'smmfollows');
+                        }
+                      }}
+                      style={{
+                        padding: '9px 10px',
+                        borderRadius: 8,
+                        border: active
+                          ? '1.5px solid #e11d48'
+                          : isDark
+                          ? '1px solid #334155'
+                          : '1px solid #cbd5e1',
+                        background: active
+                          ? isDark
+                            ? 'rgba(225, 29, 72, 0.2)'
+                            : '#fff1f2'
+                          : isDark
+                          ? '#0f172a'
+                          : '#ffffff',
+                        color: active ? '#e11d48' : isDark ? '#cbd5e1' : '#334155',
+                        fontWeight: 700,
+                        fontSize: '0.8rem',
+                        cursor: 'pointer',
+                      }}
+                    >
+                      {tab.label}
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* Provider Selector (always shown as scope, required in provider mode) */}
+              <div>
+                <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 700, marginBottom: 6, color: isDark ? '#cbd5e1' : '#334155' }}>
+                  {removeMode === 'provider' ? 'Select Provider to Remove' : 'Filter by Provider (Optional)'}
+                </label>
+                <select
+                  className="admin-select"
+                  value={removeProvider}
+                  onChange={(e) => {
+                    setRemoveProvider(e.target.value);
+                    setRemoveCategory('All');
+                    setRemovePlatform('All');
+                  }}
+                  style={{ width: '100%' }}
+                >
+                  {removeMode !== 'provider' && (
+                    <option value="All">All Providers ({services.length.toLocaleString()} services)</option>
+                  )}
+                  {providersList.map((pr) => {
+                    const cnt = providerCounts.get(pr.id.toLowerCase()) || 0;
+                    return (
+                      <option key={pr.id} value={pr.id}>
+                        {pr.name} ({pr.id.toUpperCase()}) — {cnt.toLocaleString()} services
+                      </option>
+                    );
+                  })}
+                </select>
+              </div>
+
+              {/* Category Mode */}
+              {removeMode === 'category' && (
+                <div>
+                  <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 700, marginBottom: 6, color: isDark ? '#cbd5e1' : '#334155' }}>
+                    Select Category to Remove
+                  </label>
+                  <select
+                    className="admin-select"
+                    value={removeCategory}
+                    onChange={(e) => setRemoveCategory(e.target.value)}
+                    style={{ width: '100%' }}
+                    required
+                  >
+                    <option value="All">-- Choose Category ({removeModalCategories.length}) --</option>
+                    {removeModalCategories.map(([cat, cnt]) => (
+                      <option key={cat} value={cat}>
+                        {cat} ({cnt.toLocaleString()})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
+
+              {/* Platform Mode */}
+              {removeMode === 'platform' && (
+                <div>
+                  <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 700, marginBottom: 6, color: isDark ? '#cbd5e1' : '#334155' }}>
+                    Select Platform to Remove
+                  </label>
+                  <select
+                    className="admin-select"
+                    value={removePlatform}
+                    onChange={(e) => setRemovePlatform(e.target.value)}
+                    style={{ width: '100%' }}
+                    required
+                  >
+                    <option value="All">-- Choose Platform ({removeModalPlatforms.length}) --</option>
+                    {removeModalPlatforms.map(([plat, cnt]) => (
+                      <option key={plat} value={plat}>
+                        {plat} ({cnt.toLocaleString()})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
+
+              {/* Other Rules Mode */}
+              {removeMode === 'other' && (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+                  <div>
+                    <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 700, marginBottom: 6, color: isDark ? '#cbd5e1' : '#334155' }}>
+                      Removal Rule
+                    </label>
+                    <select
+                      className="admin-select"
+                      value={removeOtherType}
+                      onChange={(e) => setRemoveOtherType(e.target.value as any)}
+                      style={{ width: '100%' }}
+                    >
+                      <option value="disabled">Disabled / Hidden Services Only</option>
+                      <option value="loss">Loss-Making Services Only (Selling Price &lt; Wholesale Cost)</option>
+                      <option value="keyword">By Keyword / Service Name / Service ID</option>
+                      <option value="all">Remove ALL Services (Clear Catalog)</option>
+                    </select>
+                  </div>
+
+                  {removeOtherType === 'keyword' && (
+                    <div>
+                      <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 700, marginBottom: 6, color: isDark ? '#cbd5e1' : '#334155' }}>
+                        Keyword or ID to Match
+                      </label>
+                      <input
+                        type="text"
+                        className="form-input"
+                        placeholder="e.g. No Refill, Slow, 1842, Beta..."
+                        value={removeKeyword}
+                        onChange={(e) => setRemoveKeyword(e.target.value)}
+                        style={{
+                          width: '100%',
+                          height: 40,
+                          padding: '8px 12px',
+                          borderRadius: 8,
+                          border: isDark ? '1px solid #334155' : '1px solid #cbd5e1',
+                        }}
+                        required
+                      />
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* Live Match Preview Box */}
+              <div
+                style={{
+                  padding: '12px 14px',
+                  borderRadius: 10,
+                  background: removeModalMatches.length > 0
+                    ? (isDark ? 'rgba(225, 29, 72, 0.14)' : '#fff1f2')
+                    : (isDark ? '#0f172a' : '#f8fafc'),
+                  border: `1px solid ${
+                    removeModalMatches.length > 0
+                      ? (isDark ? 'rgba(225, 29, 72, 0.35)' : '#fecdd3')
+                      : (isDark ? '#334155' : '#e2e8f0')
+                  }`,
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                }}
+              >
+                <span style={{ fontSize: '0.84rem', fontWeight: 600, color: isDark ? '#cbd5e1' : '#334155' }}>
+                  Services matching this rule:
+                </span>
+                <span
+                  style={{
+                    fontSize: '0.95rem',
+                    fontWeight: 800,
+                    color: removeModalMatches.length > 0 ? '#e11d48' : '#64748b',
+                  }}
+                >
+                  {removeModalMatches.length.toLocaleString()} services
+                </span>
+              </div>
+
+              <div className="admin-modal-footer" style={{ padding: 0, marginTop: 4 }}>
+                <button
+                  type="button"
+                  className="btn-admin-secondary"
+                  onClick={() => setIsRemoveModalOpen(false)}
+                  disabled={isRemovingByFilter}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="btn-admin-primary"
+                  disabled={isRemovingByFilter || removeModalMatches.length === 0}
+                  style={{
+                    background: removeModalMatches.length > 0 ? '#e11d48' : '#94a3b8',
+                    borderColor: 'transparent',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 6,
+                  }}
+                >
+                  <Trash2 size={15} />
+                  {isRemovingByFilter
+                    ? 'Removing...'
+                    : `Remove ${removeModalMatches.length.toLocaleString()} Services`}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 };
