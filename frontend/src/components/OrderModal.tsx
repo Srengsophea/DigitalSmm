@@ -25,19 +25,23 @@ export const OrderModal: React.FC<OrderModalProps> = ({
   const { user, isAuthenticated, refreshProfile, showToast } = useAuth();
   const { refreshConfig } = useSiteConfig();
   const [link, setLink] = useState('');
-  const [quantity, setQuantity] = useState<number>(1000);
+  const [quantityInput, setQuantityInput] = useState<string>('1000');
   const [dripFeed, setDripFeed] = useState(false);
-  const [dripRuns, setDripRuns] = useState<number>(2);
-  const [dripInterval, setDripInterval] = useState<number>(60);
+  const [dripRunsInput, setDripRunsInput] = useState<string>('2');
+  const [dripIntervalInput, setDripIntervalInput] = useState<string>('60');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
+  const quantity = parseInt(quantityInput, 10) || 0;
+  const dripRuns = parseInt(dripRunsInput, 10) || 0;
+  const dripInterval = parseInt(dripIntervalInput, 10) || 0;
+
   useEffect(() => {
     if (service) {
-      setQuantity(Math.max(service.min, 1000));
+      setQuantityInput(String(Math.max(service.min, 1000)));
       setDripFeed(false);
-      setDripRuns(2);
-      setDripInterval(60);
+      setDripRunsInput('2');
+      setDripIntervalInput('60');
       setErrorMessage(null);
     }
   }, [service]);
@@ -45,7 +49,7 @@ export const OrderModal: React.FC<OrderModalProps> = ({
   if (!isOpen || !service) return null;
 
   const isDripActive = Boolean(dripFeed && service.dripfeed);
-  const effectiveRuns = isDripActive ? Math.max(1, Math.floor(dripRuns || 1)) : 1;
+  const effectiveRuns = isDripActive ? Math.max(0, Math.floor(dripRuns)) : 1;
   const totalQuantity = quantity * effectiveRuns;
   const totalCharge = Number(((totalQuantity / 1000) * service.customRate).toFixed(4));
   const hasEnoughBalance = user ? user.balance >= totalCharge : false;
@@ -112,7 +116,7 @@ export const OrderModal: React.FC<OrderModalProps> = ({
 
   const setPresetQuantity = (qty: number) => {
     const clamped = Math.min(Math.max(qty, service.min), service.max);
-    setQuantity(clamped);
+    setQuantityInput(String(clamped));
   };
 
   return (
@@ -187,12 +191,12 @@ export const OrderModal: React.FC<OrderModalProps> = ({
                 </span>
               </div>
               <input
-                type="number"
+                type="text"
+                inputMode="numeric"
                 className="form-input"
-                min={service.min}
-                max={service.max}
-                value={quantity}
-                onChange={(e) => setQuantity(parseInt(e.target.value, 10) || service.min)}
+                placeholder={String(service.min)}
+                value={quantityInput}
+                onChange={(e) => setQuantityInput(e.target.value.replace(/[^\d]/g, ''))}
                 required
               />
 
@@ -234,24 +238,24 @@ export const OrderModal: React.FC<OrderModalProps> = ({
                     <div>
                       <label className="form-label" style={{ fontSize: '0.78rem' }}>Runs</label>
                       <input
-                        type="number"
+                        type="text"
+                        inputMode="numeric"
                         className="form-input"
-                        min={2}
-                        max={1000}
-                        value={dripRuns}
-                        onChange={(e) => setDripRuns(Math.max(1, parseInt(e.target.value, 10) || 2))}
+                        placeholder="2"
+                        value={dripRunsInput}
+                        onChange={(e) => setDripRunsInput(e.target.value.replace(/[^\d]/g, ''))}
                         required
                       />
                     </div>
                     <div>
                       <label className="form-label" style={{ fontSize: '0.78rem' }}>Interval (min)</label>
                       <input
-                        type="number"
+                        type="text"
+                        inputMode="numeric"
                         className="form-input"
-                        min={1}
-                        max={10080}
-                        value={dripInterval}
-                        onChange={(e) => setDripInterval(Math.max(1, parseInt(e.target.value, 10) || 1))}
+                        placeholder="60"
+                        value={dripIntervalInput}
+                        onChange={(e) => setDripIntervalInput(e.target.value.replace(/[^\d]/g, ''))}
                         required
                       />
                     </div>

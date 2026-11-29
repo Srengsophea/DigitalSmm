@@ -568,10 +568,14 @@ export const NewOrderView: React.FC<NewOrderViewProps> = ({
   const [isCategoryPickerOpen, setIsCategoryPickerOpen] = useState(false);
   const [isServicePickerOpen, setIsServicePickerOpen] = useState(false);
   const [link, setLink] = useState('');
-  const [quantity, setQuantity] = useState<number>(1000);
+  const [quantityInput, setQuantityInput] = useState<string>('1000');
   const [dripFeed, setDripFeed] = useState<boolean>(false);
-  const [dripRuns, setDripRuns] = useState<number>(2);
-  const [dripInterval, setDripInterval] = useState<number>(60);
+  const [dripRunsInput, setDripRunsInput] = useState<string>('2');
+  const [dripIntervalInput, setDripIntervalInput] = useState<string>('60');
+  const quantity = parseInt(quantityInput, 10) || 0;
+  const dripRuns = parseInt(dripRunsInput, 10) || 0;
+  const dripInterval = parseInt(dripIntervalInput, 10) || 0;
+  const setQuantity = (val: number) => setQuantityInput(String(val));
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [message, setMessage] = useState<{ text: string; type: 'success' | 'error' } | null>(null);
 
@@ -716,7 +720,7 @@ export const NewOrderView: React.FC<NewOrderViewProps> = ({
   }, [selectedService?.id, selectedService?.dripfeed]);
 
   const isDripActive = Boolean(dripFeed && selectedService?.dripfeed);
-  const effectiveRuns = isDripActive ? Math.max(1, Math.floor(dripRuns || 1)) : 1;
+  const effectiveRuns = isDripActive ? Math.max(0, Math.floor(dripRuns)) : 1;
   const totalQuantity = quantity * effectiveRuns;
   const charge = selectedService
     ? Number(((totalQuantity / 1000) * selectedService.customRate).toFixed(4))
@@ -1169,12 +1173,12 @@ export const NewOrderView: React.FC<NewOrderViewProps> = ({
                     Quantity
                   </label>
                   <input
-                    type="number"
+                    type="text"
+                    inputMode="numeric"
                     className="form-input"
-                    value={quantity}
-                    min={selectedService?.min || 1}
-                    max={selectedService?.max || 1000000}
-                    onChange={(e) => setQuantity(Number(e.target.value))}
+                    value={quantityInput}
+                    placeholder="1000"
+                    onChange={(e) => setQuantityInput(e.target.value.replace(/[^\d]/g, ''))}
                     style={{
                       borderRadius: 8,
                       borderColor: isDark ? '#334155' : '#e2e8f0',
@@ -1229,12 +1233,12 @@ export const NewOrderView: React.FC<NewOrderViewProps> = ({
                             Runs
                           </label>
                           <input
-                            type="number"
+                            type="text"
+                            inputMode="numeric"
                             className="form-input"
-                            min={2}
-                            max={1000}
-                            value={dripRuns}
-                            onChange={(e) => setDripRuns(Math.max(1, parseInt(e.target.value, 10) || 2))}
+                            value={dripRunsInput}
+                            placeholder="2"
+                            onChange={(e) => setDripRunsInput(e.target.value.replace(/[^\d]/g, ''))}
                             style={{
                               borderRadius: 8,
                               borderColor: isDark ? '#334155' : '#e2e8f0',
@@ -1252,12 +1256,12 @@ export const NewOrderView: React.FC<NewOrderViewProps> = ({
                             Interval (minutes)
                           </label>
                           <input
-                            type="number"
+                            type="text"
+                            inputMode="numeric"
                             className="form-input"
-                            min={1}
-                            max={10080}
-                            value={dripInterval}
-                            onChange={(e) => setDripInterval(Math.max(1, parseInt(e.target.value, 10) || 1))}
+                            value={dripIntervalInput}
+                            placeholder="60"
+                            onChange={(e) => setDripIntervalInput(e.target.value.replace(/[^\d]/g, ''))}
                             style={{
                               borderRadius: 8,
                               borderColor: isDark ? '#334155' : '#e2e8f0',
