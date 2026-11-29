@@ -210,6 +210,10 @@ export interface PublicSiteConfig {
   announcementEnabled: boolean;
   announcementText: string;
   announcementType: 'info' | 'success' | 'warning' | 'promo';
+  platformLayout: 'rows_3' | 'wrap' | 'single_row' | 'compact_grid';
+  hiddenPlatforms: string[];
+  platformOrder: string[];
+  showPlatformBar: boolean;
   notifications: SiteNotification[];
 }
 

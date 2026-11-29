@@ -290,6 +290,10 @@ class DatabaseService {
             announcement_enabled: 'false',
             announcement_text: '',
             announcement_type: 'info',
+            platform_layout: 'rows_3',
+            hidden_platforms: '[]',
+            platform_order: '[]',
+            show_platform_bar: 'true',
             notify_on_order: 'true',
             notify_on_deposit: 'true',
             notify_on_ticket: 'true',
@@ -1292,6 +1296,18 @@ class DatabaseService {
     }
     getPublicSiteConfig() {
         const annType = (this.getSettingValue('announcement_type') || 'info');
+        const layoutRaw = (this.getSettingValue('platform_layout') || 'rows_3');
+        const parseArray = (raw) => {
+            if (!raw)
+                return [];
+            try {
+                const parsed = JSON.parse(raw);
+                return Array.isArray(parsed) ? parsed.map(String) : [];
+            }
+            catch {
+                return [];
+            }
+        };
         return {
             siteName: this.getSettingValue('site_name') || 'DigitalSMM',
             supportEmail: this.getSettingValue('support_email') || 'contact@digitalsmm.site',
@@ -1304,6 +1320,10 @@ class DatabaseService {
             announcementEnabled: this.getSettingValue('announcement_enabled') === 'true',
             announcementText: this.getSettingValue('announcement_text') || '',
             announcementType: ['info', 'success', 'warning', 'promo'].includes(annType) ? annType : 'info',
+            platformLayout: ['rows_3', 'wrap', 'single_row', 'compact_grid'].includes(layoutRaw) ? layoutRaw : 'rows_3',
+            hiddenPlatforms: parseArray(this.getSettingValue('hidden_platforms')),
+            platformOrder: parseArray(this.getSettingValue('platform_order')),
+            showPlatformBar: this.getSettingValue('show_platform_bar') !== 'false',
             notifications: this.getSiteNotifications().filter((n) => n.isActive),
         };
     }

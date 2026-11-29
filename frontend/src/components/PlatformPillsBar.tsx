@@ -1,5 +1,6 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import { useTheme } from '../context/ThemeContext';
+import { useSiteConfig, PublicSiteConfig } from '../context/SiteConfigContext';
 
 export const PLATFORM_ROW_1 = [
   'All',
@@ -54,14 +55,28 @@ export const ALL_PLATFORMS = [...PLATFORM_ROW_1, ...PLATFORM_ROW_2, ...PLATFORM_
 interface PlatformPillsBarProps {
   selectedPlatform: string;
   onSelectPlatform: (platform: string) => void;
+  previewLayout?: PublicSiteConfig['platformLayout'];
+  previewHiddenPlatforms?: string[];
+  previewPlatformOrder?: string[];
+  previewShowBar?: boolean;
 }
 
 export const PlatformPillsBar: React.FC<PlatformPillsBarProps> = ({
   selectedPlatform,
   onSelectPlatform,
+  previewLayout,
+  previewHiddenPlatforms,
+  previewPlatformOrder,
+  previewShowBar,
 }) => {
   const { theme } = useTheme();
+  const { config } = useSiteConfig();
   const isDark = theme === 'dark';
+
+  const layout = previewLayout ?? config.platformLayout ?? 'rows_3';
+  const showBar = previewShowBar ?? config.showPlatformBar ?? true;
+  const hiddenList = previewHiddenPlatforms ?? config.hiddenPlatforms ?? [];
+  const customOrder = previewPlatformOrder ?? config.platformOrder ?? [];
 
   const getPlatformIcon = (platform: string, isActive: boolean) => {
     const iconSize = 18;
@@ -452,6 +467,116 @@ export const PlatformPillsBar: React.FC<PlatformPillsBarProps> = ({
     );
   };
 
+  const visiblePlatforms = useMemo(() => {
+    const hiddenSet = new Set(hiddenList.map((p) => p.toLowerCase()));
+    // 'All' is always first & visible
+    const baseList = ALL_PLATFORMS.filter((p) => p === 'All' || !hiddenSet.has(p.toLowerCase()));
+    if (!customOrder || customOrder.length === 0) return baseList;
+    const orderMap = new Map<string, number>();
+    customOrder.forEach((p, idx) => orderMap.set(p.toLowerCase(), idx));
+    return [...baseList].sort((a, b) => {
+      if (a === 'All') return -1;
+      if (b === 'All') return 1;
+      const ia = orderMap.has(a.toLowerCase()) ? orderMap.get(a.toLowerCase())! : 9999;
+      const ib = orderMap.has(b.toLowerCase()) ? orderMap.get(b.toLowerCase())! : 9999;
+      return ia - ib;
+    });
+  }, [hiddenList, customOrder]);
+
+  if (!showBar) {
+    return null;
+  }
+
+  const renderRows3Desktop = () => {
+    const hiddenSet = new Set(hiddenList.map((p) => p.toLowerCase()));
+    const hasCustomOrder = customOrder && customOrder.length > 0;
+    const r1 = hasCustomOrder
+      ? visiblePlatforms.slice(0, 17)
+      : PLATFORM_ROW_1.filter((p) => p === 'All' || !hiddenSet.has(p.toLowerCase()));
+    const r2 = hasCustomOrder
+      ? visiblePlatforms.slice(17, 34)
+      : PLATFORM_ROW_2.filter((p) => !hiddenSet.has(p.toLowerCase()));
+    const r3 = hasCustomOrder
+      ? visiblePlatforms.slice(34)
+      : PLATFORM_ROW_3.filter((p) => !hiddenSet.has(p.toLowerCase()));
+
+    return (
+      <div className="platform-desktop-rows">
+        {r1.length > 0 && <div className="platform-row">{r1.map((p) => renderButton(p, false))}</div>}
+        {r2.length > 0 && <div className="platform-row">{r2.map((p) => renderButton(p, false))}</div>}
+        {r3.length > 0 && <div className="platform-row platform-row-wide">{r3.map((p) => renderButton(p, true))}</div>}
+      </div>
+    );
+  };
+
+  if (layout === 'wrap' && !isMobile) {
+    return (
+      <div
+        style={{
+          display: 'flex',
+          flexWrap: 'wrap',
+          gap: 8,
+          marginBottom: 20,
+          width: '100%',
+        }}
+      >
+        {visiblePlatforms.map((p) => renderButton(p, false))}
+      </div>
+    );
+  }
+
+  if (layout === 'compact_grid' && !isMobile) {
+    return (
+      <div
+        style={{
+          display: 'grid',
+          gridTemplateColumns: 'repeat(auto-fill, minmax(145px, 1fr))',
+          gap: 8,
+          marginBottom: 20,
+          width: '100%',
+        }}
+      >
+        {visiblePlatforms.map((p) => (
+          <button
+            key={p}
+            type="button"
+            className={`platform-pill-btn ${selectedPlatform.toLowerCase() === p.toLowerCase() ? 'active' : ''}`}
+            onClick={() => onSelectPlatform(p)}
+            title={p}
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: 8,
+              padding: '9px 12px',
+              height: 42,
+              borderRadius: 8,
+              background: selectedPlatform.toLowerCase() === p.toLowerCase() ? '#2563eb' : isDark ? '#1e293b' : '#ffffff',
+              color: selectedPlatform.toLowerCase() === p.toLowerCase() ? '#ffffff' : isDark ? '#f1f5f9' : '#1e293b',
+              border: `1.5px solid ${selectedPlatform.toLowerCase() === p.toLowerCase() ? '#2563eb' : isDark ? '#334155' : '#e2e8f0'}`,
+              fontWeight: selectedPlatform.toLowerCase() === p.toLowerCase() ? 700 : 600,
+              fontSize: '0.84rem',
+              cursor: 'pointer',
+              whiteSpace: 'nowrap',
+              overflow: 'hidden',
+              textOverflow: 'ellipsis',
+              boxShadow:
+                selectedPlatform.toLowerCase() === p.toLowerCase()
+                  ? '0 3px 12px rgba(37, 99, 235, 0.35)'
+                  : isDark
+                  ? '0 2px 6px rgba(0, 0, 0, 0.25)'
+                  : '0 1px 3px rgba(0, 20, 80, 0.04)',
+              transition: 'all 0.15s ease',
+            }}
+          >
+            {getPlatformIcon(p, selectedPlatform.toLowerCase() === p.toLowerCase())}
+            <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{p}</span>
+          </button>
+        ))}
+      </div>
+    );
+  }
+
   return (
     <div
       ref={scrollRef}
@@ -467,29 +592,14 @@ export const PlatformPillsBar: React.FC<PlatformPillsBarProps> = ({
         boxSizing: 'border-box',
       }}
     >
-      {isMobile ? (
-        /* Mobile Single Sleek Horizontal Swipe Row */
-        <div className="platform-mobile-row">
-          {ALL_PLATFORMS.map((p) => renderButton(p, false))}
+      {isMobile || layout === 'single_row' ? (
+        /* Single Sleek Horizontal Row */
+        <div className="platform-mobile-row" style={{ display: 'flex', flexWrap: 'nowrap', gap: 8 }}>
+          {visiblePlatforms.map((p) => renderButton(p, false))}
         </div>
       ) : (
-        /* Desktop 3-Row Layout */
-        <div className="platform-desktop-rows">
-          {/* Row 1: 17 items */}
-          <div className="platform-row">
-            {PLATFORM_ROW_1.map((p) => renderButton(p, false))}
-          </div>
-
-          {/* Row 2: 17 items */}
-          <div className="platform-row">
-            {PLATFORM_ROW_2.map((p) => renderButton(p, false))}
-          </div>
-
-          {/* Row 3: 5 wide-spanning items */}
-          <div className="platform-row platform-row-wide">
-            {PLATFORM_ROW_3.map((p) => renderButton(p, true))}
-          </div>
-        </div>
+        /* Classic 3-Row Layout (automatically respects hidden platforms) */
+        renderRows3Desktop()
       )}
     </div>
   );

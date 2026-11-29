@@ -44,6 +44,7 @@ import {
   Megaphone,
 } from 'lucide-react';
 import { ImportServicesModal } from './ImportServicesModal';
+import { PlatformPillsBar, ALL_PLATFORMS } from './PlatformPillsBar';
 
 interface ServiceItem {
   id: string;
@@ -159,6 +160,14 @@ export const AdminDashboard: React.FC = () => {
   const [isSavingSiteCfg, setIsSavingSiteCfg] = useState(false);
   const [isTestingTg, setIsTestingTg] = useState(false);
 
+  // Platform Bar Layout & Visibility Customizer State
+  const [cfgPlatformLayout, setCfgPlatformLayout] = useState<'rows_3' | 'wrap' | 'single_row' | 'compact_grid'>('rows_3');
+  const [cfgHiddenPlatforms, setCfgHiddenPlatforms] = useState<string[]>([]);
+  const [cfgPlatformOrder, setCfgPlatformOrder] = useState<string[]>(ALL_PLATFORMS);
+  const [cfgShowPlatformBar, setCfgShowPlatformBar] = useState(true);
+  const [previewPlatform, setPreviewPlatform] = useState('All');
+  const [isSavingPlatformLayout, setIsSavingPlatformLayout] = useState(false);
+
   // Website Updates / Notification Feed Manager
   const [siteNotifications, setSiteNotifications] = useState<any[]>([]);
   const [newNotifTitle, setNewNotifTitle] = useState('');
@@ -203,6 +212,20 @@ export const AdminDashboard: React.FC = () => {
         setCfgNotifyDeposit(s.notify_on_deposit !== false);
         setCfgNotifyTicket(s.notify_on_ticket !== false);
         setCfgNotifyError(s.notify_on_order_error !== false);
+        setCfgPlatformLayout(s.platform_layout || 'rows_3');
+        setCfgHiddenPlatforms(Array.isArray(s.hidden_platforms) ? s.hidden_platforms : []);
+        setCfgShowPlatformBar(s.show_platform_bar !== false);
+        if (Array.isArray(s.platform_order) && s.platform_order.length > 0) {
+          const existingSet = new Set(s.platform_order.map((x: string) => x.toLowerCase()));
+          const merged = [
+            'All',
+            ...s.platform_order.filter((x: string) => x !== 'All'),
+            ...ALL_PLATFORMS.filter((x) => x !== 'All' && !existingSet.has(x.toLowerCase())),
+          ];
+          setCfgPlatformOrder(merged);
+        } else {
+          setCfgPlatformOrder(ALL_PLATFORMS);
+        }
       }
       if (usersRes?.success) setUsers(usersRes.users || []);
       if (auditRes?.success) setAuditLogs(auditRes.logs || []);
@@ -703,6 +726,10 @@ export const AdminDashboard: React.FC = () => {
         notifyOnDeposit: cfgNotifyDeposit,
         notifyOnTicket: cfgNotifyTicket,
         notifyOnOrderError: cfgNotifyError,
+        platformLayout: cfgPlatformLayout,
+        hiddenPlatforms: cfgHiddenPlatforms,
+        platformOrder: cfgPlatformOrder,
+        showPlatformBar: cfgShowPlatformBar,
       };
       if (cfgBotToken.trim()) {
         payload.telegramBotToken = cfgBotToken.trim();
@@ -782,6 +809,62 @@ export const AdminDashboard: React.FC = () => {
       await Promise.all([fetchStatsAndMeta(), refreshConfig()]);
     } catch (err: any) {
       showToast(err.message || 'Failed to delete notification', 'error');
+    }
+  };
+
+  // Platform Layout & Visibility Handlers
+  const handleToggleHidePlatform = (plat: string) => {
+    if (plat === 'All') return;
+    setCfgHiddenPlatforms((prev) =>
+      prev.includes(plat) ? prev.filter((p) => p !== plat) : [...prev, plat]
+    );
+  };
+
+  const handleApplyPlatformPreset = (preset: 'all' | 'popular' | 'top6') => {
+    if (preset === 'all') {
+      setCfgHiddenPlatforms([]);
+      setCfgPlatformOrder(ALL_PLATFORMS);
+      setCfgShowPlatformBar(true);
+      return;
+    }
+    const popularSet =
+      preset === 'top6'
+        ? ['All', 'Tiktok', 'Facebook', 'Instagram', 'Youtube', 'Telegram']
+        : ['All', 'Instagram', 'Facebook', 'Twitter', 'Youtube', 'Linkedin', 'Tiktok', 'Telegram', 'Spotify', 'Discord', 'Twitch'];
+    setCfgHiddenPlatforms(ALL_PLATFORMS.filter((p) => !popularSet.includes(p)));
+    setCfgShowPlatformBar(true);
+  };
+
+  const handleMovePlatform = (plat: string, dir: -1 | 1) => {
+    if (plat === 'All') return;
+    setCfgPlatformOrder((prev) => {
+      const idx = prev.indexOf(plat);
+      if (idx === -1) return prev;
+      const target = idx + dir;
+      if (target < 1 || target >= prev.length) return prev; // keep 'All' pinned at index 0
+      const copy = [...prev];
+      [copy[idx], copy[target]] = [copy[target], copy[idx]];
+      return copy;
+    });
+  };
+
+  const handleSavePlatformLayout = async () => {
+    setIsSavingPlatformLayout(true);
+    try {
+      const res = await api.admin.updateSettings({
+        platformLayout: cfgPlatformLayout,
+        hiddenPlatforms: cfgHiddenPlatforms,
+        platformOrder: cfgPlatformOrder,
+        showPlatformBar: cfgShowPlatformBar,
+      });
+      if (res?.success) {
+        showToast('Platform layout & visibility saved!', 'success');
+        await Promise.all([fetchStatsAndMeta(), refreshConfig()]);
+      }
+    } catch (err: any) {
+      showToast(err.message || 'Failed to save platform layout', 'error');
+    } finally {
+      setIsSavingPlatformLayout(false);
     }
   };
 
@@ -1073,8 +1156,8 @@ export const AdminDashboard: React.FC = () => {
           className={`admin-tab-item ${activeTab === 'telegram' ? 'active' : ''}`}
           onClick={() => setActiveTab('telegram')}
         >
-          <Send size={16} />
-          <span>Telegram, Contact & Updates</span>
+          <Layers size={16} />
+          <span>Layout, Telegram &amp; Updates</span>
         </button>
 
         <button
@@ -2034,10 +2117,202 @@ export const AdminDashboard: React.FC = () => {
       )}
 
       {/* =========================================================================
-          TAB 4B: TELEGRAM SUPPORT, ADMIN CONTACT & WEBSITE NOTIFICATIONS
+          TAB 4B: PLATFORM LAYOUT, TELEGRAM SUPPORT, ADMIN CONTACT & NOTIFICATIONS
           ========================================================================= */}
       {activeTab === 'telegram' && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 22 }}>
+          {/* Platform Bar Layout & Visibility Customizer */}
+          <div className="admin-panel-card" style={{ margin: 0 }}>
+            <div className="admin-panel-header">
+              <div>
+                <h3><Layers size={18} color="#2563eb" /> Platform Filter Layout &amp; Show/Hide Platforms</h3>
+                <p>Choose how the platform bar is arranged (Wrapped Grid, Single Row, Uniform Grid, or 3-Row Classic), reorder items, or hide platforms you don&apos;t use.</p>
+              </div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: '0.82rem', fontWeight: 700, cursor: 'pointer' }}>
+                  <span>Show Bar</span>
+                  <span className="admin-switch">
+                    <input type="checkbox" checked={cfgShowPlatformBar} onChange={(e) => setCfgShowPlatformBar(e.target.checked)} />
+                    <span className="admin-switch-slider"></span>
+                  </span>
+                </label>
+                <button
+                  type="button"
+                  className="btn-admin-primary btn-admin-sm"
+                  onClick={handleSavePlatformLayout}
+                  disabled={isSavingPlatformLayout}
+                >
+                  <ShieldCheck size={14} />
+                  {isSavingPlatformLayout ? 'Saving...' : 'Save Platform Layout'}
+                </button>
+              </div>
+            </div>
+
+            <div className="admin-panel-body" style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+              {/* Layout Mode Selector + Quick Presets */}
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12 }}>
+                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                  {[
+                    { id: 'wrap', label: 'Wrapped Grid (Clean, No Scrollbar)' },
+                    { id: 'single_row', label: 'Single Horizontal Row' },
+                    { id: 'compact_grid', label: 'Uniform Cards Grid' },
+                    { id: 'rows_3', label: 'Classic 3-Row Bar' },
+                  ].map((opt) => {
+                    const active = cfgPlatformLayout === opt.id;
+                    return (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => setCfgPlatformLayout(opt.id as any)}
+                        style={{
+                          padding: '7px 13px',
+                          borderRadius: 8,
+                          fontSize: '0.8rem',
+                          fontWeight: 700,
+                          cursor: 'pointer',
+                          background: active ? '#2563eb' : isDark ? '#0f172a' : '#f8fafc',
+                          color: active ? '#ffffff' : isDark ? '#cbd5e1' : '#334155',
+                          border: `1px solid ${active ? '#2563eb' : isDark ? '#334155' : '#cbd5e1'}`,
+                        }}
+                      >
+                        {opt.label}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                  <button
+                    type="button"
+                    className="btn-admin-secondary btn-admin-sm"
+                    onClick={() => handleApplyPlatformPreset('top6')}
+                  >
+                    Top 5 Popular Only
+                  </button>
+                  <button
+                    type="button"
+                    className="btn-admin-secondary btn-admin-sm"
+                    onClick={() => handleApplyPlatformPreset('popular')}
+                  >
+                    Top 10 Popular
+                  </button>
+                  <button
+                    type="button"
+                    className="btn-admin-secondary btn-admin-sm"
+                    onClick={() => handleApplyPlatformPreset('all')}
+                  >
+                    Reset &amp; Show All ({ALL_PLATFORMS.length - 1})
+                  </button>
+                </div>
+              </div>
+
+              {/* Show/Hide + Reorder Chips */}
+              <div
+                style={{
+                  padding: 12,
+                  borderRadius: 10,
+                  background: isDark ? '#0f172a' : '#f8fafc',
+                  border: `1px solid ${isDark ? '#334155' : '#e2e8f0'}`,
+                }}
+              >
+                <div style={{ fontSize: '0.76rem', fontWeight: 700, color: '#64748b', marginBottom: 8 }}>
+                  Click a platform pill to Show/Hide it ({ALL_PLATFORMS.length - 1 - cfgHiddenPlatforms.length} visible · {cfgHiddenPlatforms.length} hidden). Use ◀ ▶ arrows to reorder:
+                </div>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+                  {cfgPlatformOrder
+                    .filter((p) => p !== 'All')
+                    .map((plat) => {
+                      const isHidden = cfgHiddenPlatforms.includes(plat);
+                      return (
+                        <div
+                          key={plat}
+                          style={{
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: 4,
+                            padding: '4px 8px',
+                            borderRadius: 8,
+                            background: isHidden
+                              ? isDark ? '#1e293b' : '#f1f5f9'
+                              : isDark ? 'rgba(16, 185, 129, 0.16)' : '#ecfdf5',
+                            border: `1px solid ${isHidden ? (isDark ? '#334155' : '#cbd5e1') : '#10b981'}`,
+                            opacity: isHidden ? 0.55 : 1,
+                          }}
+                        >
+                          <button
+                            type="button"
+                            onClick={() => handleMovePlatform(plat, -1)}
+                            title="Move left"
+                            style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#64748b', padding: '0 2px', fontSize: '0.72rem' }}
+                          >
+                            ◀
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleToggleHidePlatform(plat)}
+                            title={isHidden ? `Show ${plat}` : `Hide ${plat}`}
+                            style={{
+                              background: 'none',
+                              border: 'none',
+                              cursor: 'pointer',
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: 5,
+                              fontSize: '0.78rem',
+                              fontWeight: 700,
+                              color: isHidden ? '#64748b' : isDark ? '#34d399' : '#047857',
+                              textDecoration: isHidden ? 'line-through' : 'none',
+                            }}
+                          >
+                            {isHidden ? <EyeOff size={12} /> : <Eye size={12} />}
+                            <span>{plat}</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleMovePlatform(plat, 1)}
+                            title="Move right"
+                            style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#64748b', padding: '0 2px', fontSize: '0.72rem' }}
+                          >
+                            ▶
+                          </button>
+                        </div>
+                      );
+                    })}
+                </div>
+              </div>
+
+              {/* Live Interactive Preview */}
+              <div>
+                <div style={{ fontSize: '0.74rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.04em', color: '#64748b', marginBottom: 8 }}>
+                  Live Preview (How users will see it):
+                </div>
+                <div
+                  style={{
+                    padding: 14,
+                    borderRadius: 12,
+                    border: `1px dashed ${isDark ? '#475569' : '#cbd5e1'}`,
+                    background: isDark ? '#0b1120' : '#f1f5f9',
+                  }}
+                >
+                  {cfgShowPlatformBar ? (
+                    <PlatformPillsBar
+                      selectedPlatform={previewPlatform}
+                      onSelectPlatform={setPreviewPlatform}
+                      previewLayout={cfgPlatformLayout}
+                      previewHiddenPlatforms={cfgHiddenPlatforms}
+                      previewPlatformOrder={cfgPlatformOrder}
+                      previewShowBar={cfgShowPlatformBar}
+                    />
+                  ) : (
+                    <div style={{ textAlign: 'center', color: '#94a3b8', fontSize: '0.82rem', padding: 10 }}>
+                      Platform filter bar is currently hidden (toggle &quot;Show Bar&quot; above to re-enable).
+                    </div>
+                  )}
+                </div>
+              </div>
+            </div>
+          </div>
+
           <form onSubmit={handleSaveSiteAndTelegram} style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(360px, 1fr))', gap: 20 }}>
             {/* Card 1: Supporter & Admin Contact Telegram + Site Branding */}
             <div className="admin-panel-card" style={{ margin: 0 }}>

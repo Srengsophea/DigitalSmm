@@ -375,6 +375,10 @@ export class AdminController {
         announcement_enabled: publicCfg.announcementEnabled,
         announcement_text: publicCfg.announcementText,
         announcement_type: publicCfg.announcementType,
+        platform_layout: publicCfg.platformLayout,
+        hidden_platforms: publicCfg.hiddenPlatforms,
+        platform_order: publicCfg.platformOrder,
+        show_platform_bar: publicCfg.showPlatformBar,
         telegram_bot_token_masked: botTokenRaw ? EncryptionService.maskKey(botTokenRaw) : '',
         telegram_bot_configured: Boolean(botTokenRaw),
         telegram_admin_chat_id: db.getSettingValue('telegram_admin_chat_id') || '',
@@ -409,6 +413,10 @@ export class AdminController {
       announcementEnabled,
       announcementText,
       announcementType,
+      platformLayout,
+      hiddenPlatforms,
+      platformOrder,
+      showPlatformBar,
       telegramBotToken,
       telegramAdminChatId,
       notifyOnOrder,
@@ -447,6 +455,10 @@ export class AdminController {
     if (announcementEnabled !== undefined) await db.setSetting('announcement_enabled', String(Boolean(announcementEnabled)), false);
     if (announcementText !== undefined) await db.setSetting('announcement_text', String(announcementText).trim(), false);
     if (announcementType !== undefined) await db.setSetting('announcement_type', String(announcementType), false);
+    if (platformLayout !== undefined) await db.setSetting('platform_layout', String(platformLayout), false);
+    if (Array.isArray(hiddenPlatforms)) await db.setSetting('hidden_platforms', JSON.stringify(hiddenPlatforms), false);
+    if (Array.isArray(platformOrder)) await db.setSetting('platform_order', JSON.stringify(platformOrder), false);
+    if (showPlatformBar !== undefined) await db.setSetting('show_platform_bar', String(Boolean(showPlatformBar)), false);
 
     if (telegramBotToken !== undefined && String(telegramBotToken).trim() && !String(telegramBotToken).includes('...')) {
       await db.setSetting('telegram_bot_token', String(telegramBotToken).trim(), true);
