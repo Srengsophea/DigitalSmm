@@ -44,29 +44,37 @@ class PostgresService {
         return this.pool.query(text, params);
     }
     /**
-     * Initializes PostgreSQL database schema, tables, indices, and seed admin user
+     * Initializes PostgreSQL database schema, tables, indices, and seed admin user.
+     * Retries briefly on cold boot so PM2 starting before Docker PostgreSQL does not fall back permanently.
      */
-    async init() {
+    async init(maxAttempts = 8, delayMs = 2500) {
         if (!this.pool) {
             console.log('ℹ️  PostgreSQL: DATABASE_URL not set, running in local file-backed mode.');
             return false;
         }
-        try {
-            // Test basic connection
-            const client = await this.pool.connect();
-            client.release();
-            this.connected = true;
-            console.log('✅ Connected to PostgreSQL database successfully.');
-            // Run DDL migrations
-            await this.createTables();
-            await this.seedAdminUser();
-            return true;
+        for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+            try {
+                const client = await this.pool.connect();
+                client.release();
+                this.connected = true;
+                console.log('✅ Connected to PostgreSQL database successfully.');
+                // Run DDL migrations
+                await this.createTables();
+                await this.seedAdminUser();
+                return true;
+            }
+            catch (err) {
+                this.connected = false;
+                if (attempt < maxAttempts) {
+                    console.warn(`⏳ PostgreSQL not ready yet (attempt ${attempt}/${maxAttempts}: ${err.message}). Retrying in ${delayMs / 1000}s...`);
+                    await new Promise((r) => setTimeout(r, delayMs));
+                }
+                else {
+                    console.warn(`⚠️  PostgreSQL connection failed (${err.message}). Falling back to local storage.`);
+                }
+            }
         }
-        catch (err) {
-            this.connected = false;
-            console.warn(`⚠️  PostgreSQL connection failed (${err.message}). Falling back to local storage.`);
-            return false;
-        }
+        return false;
     }
     async createTables() {
         if (!this.pool)

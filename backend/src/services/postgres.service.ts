@@ -47,30 +47,37 @@ export class PostgresService {
   }
 
   /**
-   * Initializes PostgreSQL database schema, tables, indices, and seed admin user
+   * Initializes PostgreSQL database schema, tables, indices, and seed admin user.
+   * Retries briefly on cold boot so PM2 starting before Docker PostgreSQL does not fall back permanently.
    */
-  public async init(): Promise<boolean> {
+  public async init(maxAttempts = 8, delayMs = 2500): Promise<boolean> {
     if (!this.pool) {
       console.log('ℹ️  PostgreSQL: DATABASE_URL not set, running in local file-backed mode.');
       return false;
     }
 
-    try {
-      // Test basic connection
-      const client = await this.pool.connect();
-      client.release();
-      this.connected = true;
-      console.log('✅ Connected to PostgreSQL database successfully.');
+    for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+      try {
+        const client = await this.pool.connect();
+        client.release();
+        this.connected = true;
+        console.log('✅ Connected to PostgreSQL database successfully.');
 
-      // Run DDL migrations
-      await this.createTables();
-      await this.seedAdminUser();
-      return true;
-    } catch (err: any) {
-      this.connected = false;
-      console.warn(`⚠️  PostgreSQL connection failed (${err.message}). Falling back to local storage.`);
-      return false;
+        // Run DDL migrations
+        await this.createTables();
+        await this.seedAdminUser();
+        return true;
+      } catch (err: any) {
+        this.connected = false;
+        if (attempt < maxAttempts) {
+          console.warn(`⏳ PostgreSQL not ready yet (attempt ${attempt}/${maxAttempts}: ${err.message}). Retrying in ${delayMs / 1000}s...`);
+          await new Promise((r) => setTimeout(r, delayMs));
+        } else {
+          console.warn(`⚠️  PostgreSQL connection failed (${err.message}). Falling back to local storage.`);
+        }
+      }
     }
+    return false;
   }
 
   private async createTables(): Promise<void> {
