@@ -11,6 +11,7 @@ const email_service_1 = require("../services/email.service");
 const env_1 = require("../config/env");
 const encryption_service_1 = require("../services/encryption.service");
 const totp_service_1 = require("../services/totp.service");
+const privacy_1 = require("../utils/privacy");
 // Thread-safe in-memory store for pending email OTP signups (key: normalized lowercase email)
 const pendingSignups = new Map();
 const pendingEmailChanges = new Map();
@@ -475,8 +476,8 @@ class AuthController {
         }
         const updated = await db.updateUser(req.user.id, { email: pending.newEmail });
         pendingEmailChanges.delete(req.user.id);
-        await db.logAudit('EMAIL_CHANGED', `User ${req.user.username} successfully updated email from ${pending.currentEmail} to ${pending.newEmail}`, req.ip || '127.0.0.1', req.user.id, req.user.username);
-        const { passwordHash: _, ...safeUser } = updated || req.user;
+        await db.logAudit('EMAIL_CHANGED', `User ${req.user.username} successfully updated email from ${(0, privacy_1.maskEmail)(pending.currentEmail)} to ${(0, privacy_1.maskEmail)(pending.newEmail)}`, req.ip || '127.0.0.1', req.user.id, req.user.username);
+        const safeUser = (0, db_service_1.toSafeUser)((updated || req.user));
         res.json({
             success: true,
             message: 'Email address successfully verified and updated!',
@@ -747,7 +748,7 @@ class AuthController {
         });
         pending2FASetups.delete(req.user.id);
         await db.logAudit('TWO_FACTOR_ENABLED', `Two-factor authentication enabled for user: ${req.user.username}`, req.ip || '127.0.0.1', req.user.id, req.user.username);
-        const { passwordHash: _, ...safeUser } = updated || req.user;
+        const safeUser = (0, db_service_1.toSafeUser)((updated || req.user));
         res.json({
             success: true,
             twoFactorEnabled: true,
@@ -791,7 +792,7 @@ class AuthController {
             twoFactorSecret: undefined,
         });
         await db.logAudit('TWO_FACTOR_DISABLED', `Two-factor authentication disabled for user: ${req.user.username}`, req.ip || '127.0.0.1', req.user.id, req.user.username);
-        const { passwordHash: _, ...safeUser } = updated || req.user;
+        const safeUser = (0, db_service_1.toSafeUser)((updated || req.user));
         res.json({
             success: true,
             twoFactorEnabled: false,
@@ -815,7 +816,7 @@ class AuthController {
         }
         const updated = await db.updateUser(req.user.id, { timezone: timezone.trim() });
         await db.logAudit('TIMEZONE_UPDATED', `Timezone updated for ${req.user.username}: ${timezone}`, req.ip || '127.0.0.1', req.user.id, req.user.username);
-        const { passwordHash: _, ...safeUser } = updated || req.user;
+        const safeUser = (0, db_service_1.toSafeUser)((updated || req.user));
         res.json({
             success: true,
             timezone: timezone.trim(),

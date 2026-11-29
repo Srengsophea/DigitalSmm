@@ -89,6 +89,17 @@ class DatabaseService {
                     this.data.services = [];
                 if (!this.data.siteNotifications)
                     this.data.siteNotifications = [];
+                if (this.data.services.length > 0) {
+                    this.inMemoryServices = [...this.data.services];
+                }
+                if (Array.isArray(this.data.users)) {
+                    this.data.users = this.data.users.map((u) => ({
+                        ...u,
+                        email: (0, privacy_1.decryptField)(u.email) || u.email,
+                        apiKey: (0, privacy_1.decryptField)(u.apiKey) || u.apiKey,
+                        twoFactorSecret: (0, privacy_1.decryptField)(u.twoFactorSecret) || undefined,
+                    }));
+                }
             }
             catch (err) {
                 console.error('Error loading database file, initializing clean DB:', err);
@@ -347,11 +358,20 @@ class DatabaseService {
     /**
      * Thread-safe atomic file persistence with Windows file-lock fallback
      */
+    serializeUsersEncrypted(users) {
+        return (users || []).map((u) => ({
+            ...u,
+            email: (0, privacy_1.encryptField)(u.email) || u.email,
+            apiKey: (0, privacy_1.encryptField)(u.apiKey) || u.apiKey,
+            ...(u.twoFactorSecret ? { twoFactorSecret: (0, privacy_1.encryptField)(u.twoFactorSecret) } : {}),
+        }));
+    }
     async persist() {
         this.writeLock = this.writeLock.then(async () => {
             const tempPath = `${this.filePath}.tmp.${Date.now()}`;
             const toPersist = {
                 ...this.data,
+                users: this.serializeUsersEncrypted(this.data.users),
                 services: this.data.services || [],
             };
             const jsonContent = JSON.stringify(toPersist, null, 2);
@@ -376,6 +396,7 @@ class DatabaseService {
         const tempPath = `${this.filePath}.tmp.${Date.now()}`;
         const toPersist = {
             ...this.data,
+            users: this.serializeUsersEncrypted(this.data.users),
             services: this.data.services || [],
         };
         const jsonContent = JSON.stringify(toPersist, null, 2);
@@ -1315,6 +1336,10 @@ class DatabaseService {
                 return [];
             }
         };
+        const servicesSource = this.inMemoryServices.length > 0 ? this.inMemoryServices : (this.data.services || []);
+        const activeServicesCount = servicesSource.filter((s) => s.isActive).length;
+        const totalServicesCount = servicesSource.length;
+        const totalOrdersCount = (this.data.orders || []).length;
         return {
             siteName: this.getSettingValue('site_name') || 'DigitalSMM',
             supportEmail: this.getSettingValue('support_email') || 'contact@digitalsmm.site',
@@ -1332,6 +1357,9 @@ class DatabaseService {
             platformOrder: parseArray(this.getSettingValue('platform_order')),
             showPlatformBar: this.getSettingValue('show_platform_bar') !== 'false',
             notifications: this.getSiteNotifications().filter((n) => n.isActive),
+            activeServicesCount,
+            totalServicesCount,
+            totalOrdersCount,
         };
     }
 }

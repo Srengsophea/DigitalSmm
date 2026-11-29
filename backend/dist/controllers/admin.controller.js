@@ -7,6 +7,7 @@ const telegram_service_1 = require("../services/telegram.service");
 const encryption_service_1 = require("../services/encryption.service");
 const orders_controller_1 = require("./orders.controller");
 const env_1 = require("../config/env");
+const privacy_1 = require("../utils/privacy");
 let cachedProviderBalances = null;
 const PROVIDER_BALANCE_CACHE_MS = 25_000;
 class AdminController {
@@ -98,14 +99,11 @@ class AdminController {
         });
     }
     /**
-     * List all registered users
+     * List all registered users (with private fields stripped and emails/API keys masked)
      */
     static async getAllUsers(req, res) {
         const db = db_service_1.DatabaseService.getInstance();
-        const users = db.getUsers().map((u) => {
-            const { passwordHash: _, ...safeUser } = u;
-            return safeUser;
-        });
+        const users = db.getUsers().map((u) => (0, privacy_1.toAdminUserSummary)((0, db_service_1.toSafeUser)(u)));
         res.json({ success: true, total: users.length, users });
     }
     /**
@@ -156,7 +154,7 @@ class AdminController {
         res.json({
             success: true,
             message: `User status changed to ${status}`,
-            user: updated,
+            user: updated ? (0, privacy_1.toAdminUserSummary)((0, db_service_1.toSafeUser)(updated)) : null,
         });
     }
     /**

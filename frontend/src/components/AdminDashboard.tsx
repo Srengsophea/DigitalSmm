@@ -245,6 +245,7 @@ export const AdminDashboard: React.FC = () => {
         setServices(res.services || []);
         setCategories(res.categories || []);
         setPlatforms(res.platforms || []);
+        refreshConfig();
       }
     } catch (err: any) {
       showToast(err.message || 'Error loading services catalog', 'error');
@@ -900,7 +901,7 @@ export const AdminDashboard: React.FC = () => {
             <span className="admin-badge-enterprise">ENTERPRISE</span>
           </h2>
           <p>
-            Complete control over all 7,500+ services, customizable profit margins & fixed prices, catalog visibility, and provider integrations.
+            Complete control over all {services.length.toLocaleString()} imported services, customizable profit margins & fixed prices, catalog visibility, and provider integrations.
           </p>
         </div>
 
@@ -1102,7 +1103,7 @@ export const AdminDashboard: React.FC = () => {
               {services.filter((s) => s.isActive).length} Active
             </span>
           </div>
-          <div className="admin-kpi-value neutral">{services.length ? services.length.toLocaleString() : '7,568'}</div>
+          <div className="admin-kpi-value neutral">{services.length.toLocaleString()}</div>
           <div className="admin-kpi-sub">
             {(stats?.lossMakingServices || 0) > 0 ? (
               <span style={{ color: '#e11d48', fontWeight: 700 }}>
@@ -1584,7 +1585,7 @@ export const AdminDashboard: React.FC = () => {
             </div>
             <div className="admin-panel-body">
               <p style={{ fontSize: '0.86rem', color: isDark ? '#94a3b8' : '#64748b', marginBottom: 18 }}>
-                Recalculate selling prices across <strong>ALL 7,500+ services</strong> using a standard profit margin percentage on top of SMMFollows wholesale rates.
+                Recalculate selling prices across <strong>all {services.length.toLocaleString()} services</strong> using a standard profit margin percentage on top of wholesale rates.
               </p>
 
               <form onSubmit={handleApplyGlobalMarkup}>
@@ -1634,7 +1635,7 @@ export const AdminDashboard: React.FC = () => {
                   disabled={isApplyingBatch}
                 >
                   <Percent size={16} />
-                  {isApplyingBatch ? 'Applying to 7,500+ Services...' : `Apply +${batchGlobalMarkup}% Across Entire Catalog`}
+                  {isApplyingBatch ? `Applying to ${services.length.toLocaleString()} Services...` : `Apply +${batchGlobalMarkup}% Across Entire Catalog`}
                 </button>
               </form>
             </div>

@@ -28,6 +28,9 @@ export interface PublicSiteConfig {
   platformOrder: string[];
   showPlatformBar: boolean;
   notifications: SiteNotification[];
+  activeServicesCount: number;
+  totalServicesCount: number;
+  totalOrdersCount: number;
 }
 
 const DEFAULT_CONFIG: PublicSiteConfig = {
@@ -47,6 +50,9 @@ const DEFAULT_CONFIG: PublicSiteConfig = {
   platformOrder: [],
   showPlatformBar: true,
   notifications: [],
+  activeServicesCount: 0,
+  totalServicesCount: 0,
+  totalOrdersCount: 0,
 };
 
 export function toTelegramUrl(raw?: string): string {
@@ -112,6 +118,10 @@ export const SiteConfigProvider: React.FC<{ children: React.ReactNode }> = ({ ch
 
   useEffect(() => {
     refreshConfig();
+    const timer = setInterval(() => {
+      refreshConfig();
+    }, 30000);
+    return () => clearInterval(timer);
   }, [refreshConfig]);
 
   const unreadCount = config.notifications.filter((n) => !seenIds.includes(n.id)).length;

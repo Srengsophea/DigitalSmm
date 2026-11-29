@@ -3,11 +3,62 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
     return (mod && mod.__esModule) ? mod : { "default": mod };
 };
 Object.defineProperty(exports, "__esModule", { value: true });
+exports.isEncryptedField = isEncryptedField;
+exports.encryptField = encryptField;
+exports.decryptField = decryptField;
+exports.hashLookupValue = hashLookupValue;
+exports.maskEmail = maskEmail;
+exports.toAdminUserSummary = toAdminUserSummary;
 exports.toPublicServiceId = toPublicServiceId;
 exports.sanitizeUpstreamError = sanitizeUpstreamError;
 exports.sanitizeOrderForUser = sanitizeOrderForUser;
 const crypto_1 = __importDefault(require("crypto"));
 const env_1 = require("../config/env");
+const encryption_service_1 = require("../services/encryption.service");
+const ENCRYPTED_FORMAT_REGEX = /^[0-9a-f]{32}:[0-9a-f]{32}:[0-9a-f]*$/i;
+function isEncryptedField(value) {
+    return typeof value === 'string' && ENCRYPTED_FORMAT_REGEX.test(value);
+}
+function encryptField(value) {
+    if (!value || typeof value !== 'string')
+        return undefined;
+    if (isEncryptedField(value))
+        return value;
+    return encryption_service_1.EncryptionService.encryptToString(value);
+}
+function decryptField(value) {
+    if (!value || typeof value !== 'string')
+        return undefined;
+    if (!isEncryptedField(value))
+        return value;
+    try {
+        return encryption_service_1.EncryptionService.decryptFromString(value);
+    }
+    catch {
+        return value;
+    }
+}
+function hashLookupValue(value) {
+    return crypto_1.default.createHmac('sha256', env_1.ENV.ENCRYPTION_KEY).update(value).digest('hex');
+}
+function maskEmail(email) {
+    if (!email || !email.includes('@'))
+        return '***';
+    const [local, domain] = email.split('@');
+    if (!local || !domain)
+        return '***';
+    const visible = local.length <= 2 ? local[0] : `${local.slice(0, 2)}`;
+    const tail = local.length > 3 ? local.slice(-1) : '';
+    return `${visible}***${tail}@${domain}`;
+}
+function toAdminUserSummary(safeUser) {
+    const { passwordHash: _pw, twoFactorSecret: _tfa, failedLoginAttempts: _fla, lockoutUntil: _lu, tokenVersion: _tv, apiKey, email, ...rest } = safeUser;
+    return {
+        ...rest,
+        email: maskEmail(email),
+        apiKeyMasked: apiKey ? encryption_service_1.EncryptionService.maskKey(apiKey) : '********',
+    };
+}
 const SAFE_ERROR_PATTERNS = [
     /quantity/i,
     /minimum/i,

@@ -90,7 +90,7 @@ export const PublicServicesView: React.FC<PublicServicesViewProps> = ({
             Services & Wholesale Pricing Catalog
           </h1>
           <p style={{ color: isDark ? '#94a3b8' : '#64748b' }}>
-            Browse all {services.length.toLocaleString() || '7,500+'} verified SMM services. Click the eye icon on any row to view complete speed and guarantee specifications.
+            Browse all {services.length.toLocaleString()} verified SMM services. Click the eye icon on any row to view complete speed and guarantee specifications.
           </p>
         </div>
 

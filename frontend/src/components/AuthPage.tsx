@@ -29,6 +29,7 @@ import { GoogleAccountPickerModal } from './GoogleAccountPickerModal';
 import { hasGoogleClientId, requestGoogleAccessToken, initGoogleIdentityServices } from '../services/googleAuth';
 import { api } from '../services/api';
 import { useTheme } from '../context/ThemeContext';
+import { useSiteConfig } from '../context/SiteConfigContext';
 
 interface AuthPageProps {
   initialMode?: 'login' | 'signup';
@@ -41,6 +42,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
 }) => {
   const { theme } = useTheme();
   const isDark = theme === 'dark';
+  const { config } = useSiteConfig();
   const { login, sendSignupOtp, verifySignupOtp, resendSignupOtp, loginWithGoogle } = useAuth();
   const [mode, setMode] = useState<'login' | 'signup'>(initialMode);
 
@@ -404,7 +406,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
 
               <div className="auth-left-bonus-badge">
                 <Shield size={14} />
-                <span>Official Direct Provider Platform</span>
+                <span>Encrypted Autonomous SMM Platform</span>
               </div>
 
               <h2 className="auth-left-heading">
@@ -412,7 +414,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
               </h2>
 
               <p className="auth-left-desc">
-                Connect to over 7,500+ verified social media marketing services with automated instant dispatch,
+                Access {config.activeServicesCount > 0 ? config.activeServicesCount.toLocaleString() : 'verified'} social media marketing services with automated instant dispatch,
                 live retention monitoring, and Bakong KHQR wallet top-ups.
               </p>
 

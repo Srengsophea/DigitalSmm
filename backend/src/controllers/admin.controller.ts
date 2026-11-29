@@ -1,5 +1,5 @@
 import { Response } from 'express';
-import { DatabaseService } from '../services/db.service';
+import { DatabaseService, toSafeUser } from '../services/db.service';
 import { SMMFollowsService } from '../services/smmfollows.service';
 import { ProviderService } from '../services/provider.service';
 import { TelegramService } from '../services/telegram.service';
@@ -7,6 +7,7 @@ import { AuthenticatedRequest } from '../middleware/auth.middleware';
 import { EncryptionService } from '../services/encryption.service';
 import { OrdersController } from './orders.controller';
 import { ENV } from '../config/env';
+import { toAdminUserSummary } from '../utils/privacy';
 
 let cachedProviderBalances: { at: number; data: any[] } | null = null;
 const PROVIDER_BALANCE_CACHE_MS = 25_000;
@@ -113,14 +114,11 @@ export class AdminController {
   }
 
   /**
-   * List all registered users
+   * List all registered users (with private fields stripped and emails/API keys masked)
    */
   public static async getAllUsers(req: AuthenticatedRequest, res: Response): Promise<void> {
     const db = DatabaseService.getInstance();
-    const users = db.getUsers().map((u) => {
-      const { passwordHash: _, ...safeUser } = u;
-      return safeUser;
-    });
+    const users = db.getUsers().map((u) => toAdminUserSummary(toSafeUser(u)));
 
     res.json({ success: true, total: users.length, users });
   }
@@ -203,7 +201,7 @@ export class AdminController {
     res.json({
       success: true,
       message: `User status changed to ${status}`,
-      user: updated,
+      user: updated ? toAdminUserSummary(toSafeUser(updated)) : null,
     });
   }
 

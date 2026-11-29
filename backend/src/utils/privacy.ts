@@ -1,5 +1,59 @@
 import crypto from 'crypto';
 import { ENV } from '../config/env';
+import { EncryptionService } from '../services/encryption.service';
+
+const ENCRYPTED_FORMAT_REGEX = /^[0-9a-f]{32}:[0-9a-f]{32}:[0-9a-f]*$/i;
+
+export function isEncryptedField(value?: string | null): boolean {
+  return typeof value === 'string' && ENCRYPTED_FORMAT_REGEX.test(value);
+}
+
+export function encryptField(value?: string | null): string | undefined {
+  if (!value || typeof value !== 'string') return undefined;
+  if (isEncryptedField(value)) return value;
+  return EncryptionService.encryptToString(value);
+}
+
+export function decryptField(value?: string | null): string | undefined {
+  if (!value || typeof value !== 'string') return undefined;
+  if (!isEncryptedField(value)) return value;
+  try {
+    return EncryptionService.decryptFromString(value);
+  } catch {
+    return value;
+  }
+}
+
+export function hashLookupValue(value: string): string {
+  return crypto.createHmac('sha256', ENV.ENCRYPTION_KEY).update(value).digest('hex');
+}
+
+export function maskEmail(email?: string): string {
+  if (!email || !email.includes('@')) return '***';
+  const [local, domain] = email.split('@');
+  if (!local || !domain) return '***';
+  const visible = local.length <= 2 ? local[0] : `${local.slice(0, 2)}`;
+  const tail = local.length > 3 ? local.slice(-1) : '';
+  return `${visible}***${tail}@${domain}`;
+}
+
+export function toAdminUserSummary<T extends Record<string, any>>(safeUser: T): Record<string, any> {
+  const {
+    passwordHash: _pw,
+    twoFactorSecret: _tfa,
+    failedLoginAttempts: _fla,
+    lockoutUntil: _lu,
+    tokenVersion: _tv,
+    apiKey,
+    email,
+    ...rest
+  } = safeUser;
+  return {
+    ...rest,
+    email: maskEmail(email),
+    apiKeyMasked: apiKey ? EncryptionService.maskKey(apiKey) : '********',
+  };
+}
 
 const SAFE_ERROR_PATTERNS = [
   /quantity/i,

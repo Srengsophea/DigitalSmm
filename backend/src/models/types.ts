@@ -215,6 +215,9 @@ export interface PublicSiteConfig {
   platformOrder: string[];
   showPlatformBar: boolean;
   notifications: SiteNotification[];
+  activeServicesCount: number;
+  totalServicesCount: number;
+  totalOrdersCount: number;
 }
 
 

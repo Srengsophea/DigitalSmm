@@ -8,6 +8,7 @@ const pg_1 = require("pg");
 const bcryptjs_1 = __importDefault(require("bcryptjs"));
 const crypto_1 = __importDefault(require("crypto"));
 const env_1 = require("../config/env");
+const privacy_1 = require("../utils/privacy");
 class PostgresService {
     static instance;
     pool = null;
@@ -61,6 +62,7 @@ class PostgresService {
                 // Run DDL migrations
                 await this.createTables();
                 await this.seedAdminUser();
+                await this.migrateUserEncryption();
                 return true;
             }
             catch (err) {
@@ -200,7 +202,53 @@ class PostgresService {
       CREATE INDEX IF NOT EXISTS idx_transactions_user_id ON transactions(user_id);
       CREATE INDEX IF NOT EXISTS idx_tickets_user_id ON tickets(user_id);
       CREATE INDEX IF NOT EXISTS idx_audit_logs_created_at ON audit_logs(created_at DESC);
+
+      ALTER TABLE users ADD COLUMN IF NOT EXISTS email_hash VARCHAR(64);
+      ALTER TABLE users ADD COLUMN IF NOT EXISTS api_key_hash VARCHAR(64);
+      ALTER TABLE users ALTER COLUMN email TYPE TEXT;
+      ALTER TABLE users ALTER COLUMN api_key TYPE TEXT;
+      ALTER TABLE users ALTER COLUMN two_factor_secret TYPE TEXT;
+      CREATE INDEX IF NOT EXISTS idx_users_email_hash ON users(email_hash);
+      CREATE INDEX IF NOT EXISTS idx_users_api_key_hash ON users(api_key_hash);
+
+      UPDATE users u
+      SET total_orders = COALESCE((SELECT COUNT(*) FROM orders o WHERE o.user_id = u.id), 0);
     `);
+    }
+    async migrateUserEncryption() {
+        if (!this.pool)
+            return;
+        try {
+            const res = await this.pool.query('SELECT id, email, api_key, two_factor_secret, email_hash, api_key_hash FROM users');
+            for (const row of res.rows) {
+                const plainEmail = ((0, privacy_1.decryptField)(row.email) || row.email || '').toLowerCase().trim();
+                const plainApiKey = (0, privacy_1.decryptField)(row.api_key) || row.api_key || '';
+                const needsEmailEnc = !(0, privacy_1.isEncryptedField)(row.email) && Boolean(plainEmail);
+                const needsKeyEnc = !(0, privacy_1.isEncryptedField)(row.api_key) && Boolean(plainApiKey);
+                const needs2faEnc = Boolean(row.two_factor_secret) && !(0, privacy_1.isEncryptedField)(row.two_factor_secret);
+                const emailHash = plainEmail ? (0, privacy_1.hashLookupValue)(plainEmail) : null;
+                const apiKeyHash = plainApiKey ? (0, privacy_1.hashLookupValue)(plainApiKey) : null;
+                if (needsEmailEnc || needsKeyEnc || needs2faEnc || row.email_hash !== emailHash || row.api_key_hash !== apiKeyHash) {
+                    await this.pool.query(`UPDATE users
+             SET email = $1,
+                 email_hash = $2,
+                 api_key = $3,
+                 api_key_hash = $4,
+                 two_factor_secret = $5
+             WHERE id = $6`, [
+                        plainEmail ? (0, privacy_1.encryptField)(plainEmail) : row.email,
+                        emailHash,
+                        plainApiKey ? (0, privacy_1.encryptField)(plainApiKey) : row.api_key,
+                        apiKeyHash,
+                        row.two_factor_secret ? (0, privacy_1.encryptField)(row.two_factor_secret) : null,
+                        row.id,
+                    ]);
+                }
+            }
+        }
+        catch (err) {
+            console.warn('User encryption migration warning:', err?.message || err);
+        }
     }
     async seedAdminUser() {
         if (!this.pool)
@@ -211,16 +259,18 @@ class PostgresService {
             const passwordHash = await bcryptjs_1.default.hash(env_1.ENV.ADMIN_PASSWORD, salt);
             const id = crypto_1.default.randomUUID();
             const apiKey = `smm_${crypto_1.default.randomBytes(24).toString('hex')}`;
-            await this.pool.query(`INSERT INTO users (id, username, email, password_hash, balance, role, status, api_key)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`, [
+            await this.pool.query(`INSERT INTO users (id, username, email, email_hash, password_hash, balance, role, status, api_key, api_key_hash)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`, [
                 id,
                 'admin',
-                env_1.ENV.ADMIN_EMAIL,
+                (0, privacy_1.encryptField)(env_1.ENV.ADMIN_EMAIL.toLowerCase().trim()),
+                (0, privacy_1.hashLookupValue)(env_1.ENV.ADMIN_EMAIL.toLowerCase().trim()),
                 passwordHash,
                 100.0,
                 'ADMIN',
                 'active',
-                apiKey,
+                (0, privacy_1.encryptField)(apiKey),
+                (0, privacy_1.hashLookupValue)(apiKey),
             ]);
             console.log(`👑 PostgreSQL Root Administrator Seeded: ${env_1.ENV.ADMIN_EMAIL}`);
         }
@@ -235,7 +285,8 @@ class PostgresService {
         return res.rows[0] ? this.mapUserFromDb(res.rows[0]) : undefined;
     }
     async getUserByEmail(email) {
-        const res = await this.query('SELECT * FROM users WHERE LOWER(email) = LOWER($1)', [email]);
+        const normalized = email.toLowerCase().trim();
+        const res = await this.query('SELECT * FROM users WHERE email_hash = $1 OR LOWER(email) = LOWER($2)', [(0, privacy_1.hashLookupValue)(normalized), normalized]);
         return res.rows[0] ? this.mapUserFromDb(res.rows[0]) : undefined;
     }
     async getUserByUsername(username) {
@@ -243,26 +294,29 @@ class PostgresService {
         return res.rows[0] ? this.mapUserFromDb(res.rows[0]) : undefined;
     }
     async getUserByApiKey(apiKey) {
-        const res = await this.query('SELECT * FROM users WHERE api_key = $1', [apiKey]);
+        const res = await this.query('SELECT * FROM users WHERE api_key_hash = $1 OR api_key = $2', [(0, privacy_1.hashLookupValue)(apiKey), apiKey]);
         return res.rows[0] ? this.mapUserFromDb(res.rows[0]) : undefined;
     }
     async createUser(userData) {
         const id = crypto_1.default.randomUUID();
-        const apiKey = `smm_${crypto_1.default.randomBytes(24).toString('hex')}`;
+        const apiKey = `ds_usr_${crypto_1.default.randomBytes(24).toString('hex')}`;
+        const normalizedEmail = userData.email.toLowerCase().trim();
         const balance = userData.balance ?? 0.0;
         const role = userData.role ?? 'USER';
         const status = userData.status ?? 'active';
-        const res = await this.query(`INSERT INTO users (id, username, email, password_hash, balance, role, status, api_key, timezone)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+        const res = await this.query(`INSERT INTO users (id, username, email, email_hash, password_hash, balance, role, status, api_key, api_key_hash, timezone)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
        RETURNING *`, [
             id,
             userData.username.trim(),
-            userData.email.toLowerCase().trim(),
+            (0, privacy_1.encryptField)(normalizedEmail),
+            (0, privacy_1.hashLookupValue)(normalizedEmail),
             userData.passwordHash,
             balance,
             role,
             status,
-            apiKey,
+            (0, privacy_1.encryptField)(apiKey),
+            (0, privacy_1.hashLookupValue)(apiKey),
             userData.timezone || 'UTC',
         ]);
         return this.mapUserFromDb(res.rows[0]);
@@ -294,8 +348,27 @@ class PostgresService {
         for (const [key, val] of Object.entries(updates)) {
             const colName = fieldMap[key];
             if (colName) {
-                setClauses.push(`${colName} = $${paramIndex++}`);
-                values.push(val);
+                if (key === 'email' && typeof val === 'string') {
+                    const normalized = val.toLowerCase().trim();
+                    setClauses.push(`${colName} = $${paramIndex++}`);
+                    values.push((0, privacy_1.encryptField)(normalized));
+                    setClauses.push(`email_hash = $${paramIndex++}`);
+                    values.push((0, privacy_1.hashLookupValue)(normalized));
+                }
+                else if (key === 'apiKey' && typeof val === 'string') {
+                    setClauses.push(`${colName} = $${paramIndex++}`);
+                    values.push((0, privacy_1.encryptField)(val));
+                    setClauses.push(`api_key_hash = $${paramIndex++}`);
+                    values.push((0, privacy_1.hashLookupValue)(val));
+                }
+                else if (key === 'twoFactorSecret') {
+                    setClauses.push(`${colName} = $${paramIndex++}`);
+                    values.push(val ? (0, privacy_1.encryptField)(String(val)) : null);
+                }
+                else {
+                    setClauses.push(`${colName} = $${paramIndex++}`);
+                    values.push(val);
+                }
             }
         }
         if (setClauses.length === 0) {
@@ -397,6 +470,7 @@ class PostgresService {
             data.refundAmount || 0,
             data.providerResponse || null,
         ]);
+        await this.query('UPDATE users SET total_orders = COALESCE(total_orders, 0) + 1 WHERE id = $1', [data.userId]).catch(() => { });
         return this.mapOrderFromDb(res.rows[0]);
     }
     async updateOrder(id, updates) {
@@ -515,16 +589,16 @@ class PostgresService {
         return {
             id: row.id,
             username: row.username,
-            email: row.email,
+            email: (0, privacy_1.decryptField)(row.email) || row.email,
             passwordHash: row.password_hash,
             balance: parseFloat(row.balance || '0'),
             totalSpent: parseFloat(row.total_spent || '0'),
             totalOrders: parseInt(row.total_orders || '0', 10),
             role: row.role,
             status: row.status,
-            apiKey: row.api_key,
+            apiKey: (0, privacy_1.decryptField)(row.api_key) || row.api_key,
             twoFactorEnabled: Boolean(row.two_factor_enabled),
-            twoFactorSecret: row.two_factor_secret || undefined,
+            twoFactorSecret: (0, privacy_1.decryptField)(row.two_factor_secret) || undefined,
             tokenVersion: parseInt(row.token_version || '1', 10),
             failedLoginAttempts: parseInt(row.failed_login_attempts || '0', 10),
             lockoutUntil: row.lockout_until ? row.lockout_until.toISOString() : undefined,

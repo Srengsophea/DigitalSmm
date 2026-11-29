@@ -8,6 +8,7 @@ import { ENV } from '../config/env';
 import { EncryptionService } from '../services/encryption.service';
 import { TotpService } from '../services/totp.service';
 import { PendingSignup, User } from '../models/types';
+import { maskEmail } from '../utils/privacy';
 
 // Thread-safe in-memory store for pending email OTP signups (key: normalized lowercase email)
 const pendingSignups = new Map<string, PendingSignup>();
@@ -637,13 +638,13 @@ export class AuthController {
 
     await db.logAudit(
       'EMAIL_CHANGED',
-      `User ${req.user.username} successfully updated email from ${pending.currentEmail} to ${pending.newEmail}`,
+      `User ${req.user.username} successfully updated email from ${maskEmail(pending.currentEmail)} to ${maskEmail(pending.newEmail)}`,
       req.ip || '127.0.0.1',
       req.user.id,
       req.user.username
     );
 
-    const { passwordHash: _, ...safeUser } = updated || req.user;
+    const safeUser = toSafeUser((updated || req.user) as User);
     res.json({
       success: true,
       message: 'Email address successfully verified and updated!',
@@ -999,7 +1000,7 @@ export class AuthController {
       req.user.username
     );
 
-    const { passwordHash: _, ...safeUser } = updated || req.user;
+    const safeUser = toSafeUser((updated || req.user) as User);
     res.json({
       success: true,
       twoFactorEnabled: true,
@@ -1057,7 +1058,7 @@ export class AuthController {
       req.user.username
     );
 
-    const { passwordHash: _, ...safeUser } = updated || req.user;
+    const safeUser = toSafeUser((updated || req.user) as User);
     res.json({
       success: true,
       twoFactorEnabled: false,
@@ -1093,7 +1094,7 @@ export class AuthController {
       req.user.username
     );
 
-    const { passwordHash: _, ...safeUser } = updated || req.user;
+    const safeUser = toSafeUser((updated || req.user) as User);
     res.json({
       success: true,
       timezone: timezone.trim(),

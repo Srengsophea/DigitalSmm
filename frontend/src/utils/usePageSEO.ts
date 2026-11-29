@@ -8,23 +8,23 @@ export interface SEOConfig {
 }
 
 const DEFAULT_TITLE = 'DigitalSMM — Premier Automated Social Media Marketing Platform';
-const DEFAULT_DESC = 'Access over 7,500+ direct provider services with automated instant delivery, AES-256 encrypted security, Bakong KHQR, and wholesale pricing on DigitalSMM.';
+const DEFAULT_DESC = 'Access verified automated SMM services with instant delivery, AES-256 encrypted user security, Bakong KHQR, and wholesale pricing on DigitalSMM.';
 
 export const ROUTE_SEO: Record<string, SEOConfig> = {
   '/': {
     title: 'DigitalSMM — #1 SMM Panel & Automated Social Media Marketing Platform',
-    description: 'Grow your reach instantly with DigitalSMM. Direct access to 7,500+ verified SMM services, instant dispatch, Cambodian Bakong KHQR payments, and wholesale rates.',
+    description: 'Grow your reach instantly with DigitalSMM. Direct access to verified SMM services, instant dispatch, Cambodian Bakong KHQR payments, and wholesale rates.',
     canonicalPath: '/',
     keywords: 'smm panel, social media marketing, automated smm, buy followers, telegram members, bakong khqr smm',
   },
   '/home': {
     title: 'DigitalSMM — #1 SMM Panel & Automated Social Media Marketing Platform',
-    description: 'Grow your reach instantly with DigitalSMM. Direct access to 7,500+ verified SMM services, instant dispatch, Cambodian Bakong KHQR payments, and wholesale rates.',
+    description: 'Grow your reach instantly with DigitalSMM. Direct access to verified SMM services, instant dispatch, Cambodian Bakong KHQR payments, and wholesale rates.',
     canonicalPath: '/',
   },
   '/services': {
-    title: 'Services & Wholesale Rates (7,500+ Services) — DigitalSMM',
-    description: 'Explore live wholesale rates and specs for 7,500+ social media marketing services: Telegram, TikTok, Instagram, Facebook, YouTube, and X.',
+    title: 'Services & Wholesale Rates — DigitalSMM',
+    description: 'Explore live wholesale rates and specs for automated social media marketing services: Telegram, TikTok, Instagram, Facebook, YouTube, and X.',
     canonicalPath: '/services',
     keywords: 'smm services, wholesale smm rates, buy telegram subscribers, buy tiktok views, cheap smm rates',
   },

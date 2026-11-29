@@ -1,5 +1,6 @@
 import React from 'react';
 import { useTheme } from '../context/ThemeContext';
+import { useSiteConfig } from '../context/SiteConfigContext';
 import {
   Sparkles,
   Zap,
@@ -32,6 +33,7 @@ export const PublicHomeView: React.FC<PublicHomeViewProps> = ({
 }) => {
   const { theme } = useTheme();
   const isDark = theme === 'dark';
+  const { config } = useSiteConfig();
 
   return (
     <div>
@@ -45,7 +47,7 @@ export const PublicHomeView: React.FC<PublicHomeViewProps> = ({
           </h1>
 
           <p className="public-hero-subtitle">
-            Connect directly to over 7,500+ verified social media marketing services with instant automated dispatch,
+            Access {config.activeServicesCount > 0 ? config.activeServicesCount.toLocaleString() : 'verified'} social media marketing services with instant automated dispatch,
             live retention monitoring, wholesale pricing, and Cambodian Bakong KHQR wallet top-ups.
           </p>
 
@@ -65,7 +67,7 @@ export const PublicHomeView: React.FC<PublicHomeViewProps> = ({
               onClick={onExploreServices}
             >
               <Layers size={18} color={isDark ? '#38bdf8' : '#162399'} />
-              Browse 7,500+ Services & Rates
+              Browse {config.activeServicesCount > 0 ? `${config.activeServicesCount.toLocaleString()} ` : ''}Services & Rates
             </button>
           </div>
 
@@ -73,26 +75,26 @@ export const PublicHomeView: React.FC<PublicHomeViewProps> = ({
           <div className="public-stats-grid">
             <div className="public-stat-card">
               <Zap size={22} color={isDark ? '#38bdf8' : '#162399'} />
-              <div className="public-stat-value">7,568+</div>
-              <div className="public-stat-label">Active Provider Services</div>
+              <div className="public-stat-value">{config.activeServicesCount.toLocaleString()}</div>
+              <div className="public-stat-label">Active Services</div>
             </div>
 
             <div className="public-stat-card">
               <Clock size={22} color="#0284c7" />
-              <div className="public-stat-value">&lt; 60s</div>
-              <div className="public-stat-label">Average Automated Dispatch</div>
+              <div className="public-stat-value">{config.totalOrdersCount.toLocaleString()}</div>
+              <div className="public-stat-label">Total Orders Processed</div>
             </div>
 
             <div className="public-stat-card">
               <Lock size={22} color="#16a34a" />
               <div className="public-stat-value">AES-256</div>
-              <div className="public-stat-label">Encrypted Data & Ledger</div>
+              <div className="public-stat-label">Encrypted User Data & Ledger</div>
             </div>
 
             <div className="public-stat-card">
               <ShieldCheck size={22} color="#d97706" />
-              <div className="public-stat-value">99.98%</div>
-              <div className="public-stat-label">API Automation Uptime</div>
+              <div className="public-stat-value">&lt; 60s</div>
+              <div className="public-stat-label">Automated Order Dispatch</div>
             </div>
           </div>
         </div>
@@ -179,7 +181,7 @@ export const PublicHomeView: React.FC<PublicHomeViewProps> = ({
                 Select Service & Target Link
               </h3>
               <p style={{ fontSize: '0.88rem', color: isDark ? '#94a3b8' : '#64748b', lineHeight: 1.6, margin: 0, transition: 'color 0.2s ease' }}>
-                Browse our catalog of 7,500+ services. Enter your public profile link and desired quantity. No passwords ever required.
+                Browse our catalog of {config.activeServicesCount > 0 ? config.activeServicesCount.toLocaleString() : 'verified'} services. Enter your public profile link and desired quantity. No passwords ever required.
               </p>
             </div>
 

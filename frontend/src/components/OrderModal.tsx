@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useAuth } from '../context/AuthContext';
+import { useSiteConfig } from '../context/SiteConfigContext';
 import { api } from '../services/api';
 import { ServiceItem } from './ServicesTable';
 import { X, ShoppingBag, AlertCircle, CheckCircle2, Wallet, ArrowRight, ExternalLink } from 'lucide-react';
@@ -22,6 +23,7 @@ export const OrderModal: React.FC<OrderModalProps> = ({
   openAuthModal,
 }) => {
   const { user, isAuthenticated, refreshProfile, showToast } = useAuth();
+  const { refreshConfig } = useSiteConfig();
   const [link, setLink] = useState('');
   const [quantity, setQuantity] = useState<number>(1000);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -79,6 +81,7 @@ export const OrderModal: React.FC<OrderModalProps> = ({
       if (res.success) {
         showToast(`Order #${res.order?.id.slice(0, 8)} placed successfully!`, 'success');
         await refreshProfile();
+        refreshConfig();
         onOrderSuccess();
         onClose();
       } else {

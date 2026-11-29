@@ -3,7 +3,7 @@ import path from 'path';
 import crypto from 'crypto';
 import bcrypt from 'bcryptjs';
 import { ENV } from '../config/env';
-import { toPublicServiceId } from '../utils/privacy';
+import { toPublicServiceId, encryptField, decryptField } from '../utils/privacy';
 import {
   User,
   SafeUser,
@@ -108,6 +108,17 @@ export class DatabaseService {
         if (!this.data.providers) this.data.providers = {};
         if (!this.data.services) this.data.services = [];
         if (!this.data.siteNotifications) this.data.siteNotifications = [];
+        if (this.data.services.length > 0) {
+          this.inMemoryServices = [...this.data.services];
+        }
+        if (Array.isArray(this.data.users)) {
+          this.data.users = this.data.users.map((u) => ({
+            ...u,
+            email: decryptField(u.email) || u.email,
+            apiKey: decryptField(u.apiKey) || u.apiKey,
+            twoFactorSecret: decryptField(u.twoFactorSecret) || undefined,
+          }));
+        }
       } catch (err) {
         console.error('Error loading database file, initializing clean DB:', err);
         this.seedDefaults();
@@ -390,11 +401,21 @@ export class DatabaseService {
   /**
    * Thread-safe atomic file persistence with Windows file-lock fallback
    */
+  private serializeUsersEncrypted(users: User[]): User[] {
+    return (users || []).map((u) => ({
+      ...u,
+      email: encryptField(u.email) || u.email,
+      apiKey: encryptField(u.apiKey) || u.apiKey,
+      ...(u.twoFactorSecret ? { twoFactorSecret: encryptField(u.twoFactorSecret) } : {}),
+    }));
+  }
+
   private async persist(): Promise<void> {
     this.writeLock = this.writeLock.then(async () => {
       const tempPath = `${this.filePath}.tmp.${Date.now()}`;
       const toPersist: DatabaseSchema = {
         ...this.data,
+        users: this.serializeUsersEncrypted(this.data.users),
         services: this.data.services || [],
       };
       const jsonContent = JSON.stringify(toPersist, null, 2);
@@ -418,6 +439,7 @@ export class DatabaseService {
     const tempPath = `${this.filePath}.tmp.${Date.now()}`;
     const toPersist: DatabaseSchema = {
       ...this.data,
+      users: this.serializeUsersEncrypted(this.data.users),
       services: this.data.services || [],
     };
     const jsonContent = JSON.stringify(toPersist, null, 2);
@@ -1492,6 +1514,12 @@ export class DatabaseService {
       }
     };
 
+    const servicesSource =
+      this.inMemoryServices.length > 0 ? this.inMemoryServices : (this.data.services || []);
+    const activeServicesCount = servicesSource.filter((s) => s.isActive).length;
+    const totalServicesCount = servicesSource.length;
+    const totalOrdersCount = (this.data.orders || []).length;
+
     return {
       siteName: this.getSettingValue('site_name') || 'DigitalSMM',
       supportEmail: this.getSettingValue('support_email') || 'contact@digitalsmm.site',
@@ -1509,6 +1537,9 @@ export class DatabaseService {
       platformOrder: parseArray(this.getSettingValue('platform_order')),
       showPlatformBar: this.getSettingValue('show_platform_bar') !== 'false',
       notifications: this.getSiteNotifications().filter((n) => n.isActive),
+      activeServicesCount,
+      totalServicesCount,
+      totalOrdersCount,
     };
   }
 }

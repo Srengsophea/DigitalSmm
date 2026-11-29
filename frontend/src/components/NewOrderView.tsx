@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
+import { useSiteConfig } from '../context/SiteConfigContext';
 import { api } from '../services/api';
 import { ServiceItem } from './ServicesTable';
 import { PlatformPillsBar } from './PlatformPillsBar';
@@ -525,6 +526,7 @@ export const NewOrderView: React.FC<NewOrderViewProps> = ({
   openDepositModal,
 }) => {
   const { user, isAuthenticated, refreshProfile, showToast } = useAuth();
+  const { refreshConfig } = useSiteConfig();
   const { theme } = useTheme();
   const isDark = theme === 'dark';
   const [activeTab, setActiveTab] = useState<'new' | 'subscription' | 'fav' | 'countries' | 'mass'>(
@@ -780,6 +782,7 @@ export const NewOrderView: React.FC<NewOrderViewProps> = ({
       if (res.success && res.order) {
         showToast(`Order #${res.order.id.slice(0, 8)} placed successfully!`, 'success');
         refreshProfile();
+        refreshConfig();
         setLink('');
         onOrderSuccess();
       } else {
@@ -813,6 +816,7 @@ export const NewOrderView: React.FC<NewOrderViewProps> = ({
       if (res.success) {
         showToast(`Mass order placed! ${res.successfulCount || 'Multiple'} orders scheduled.`, 'success');
         refreshProfile();
+        refreshConfig();
         setMassOrderText('');
         onOrderSuccess();
       } else {

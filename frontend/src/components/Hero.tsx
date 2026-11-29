@@ -13,7 +13,7 @@ export const Hero: React.FC<HeroProps> = ({ totalServices, onExplore }) => {
         {/* Glow badge */}
         <div className="hero-tagline">
           <span className="pulse-dot" />
-          <span>High-Speed Provider Nodes Connected & Live</span>
+          <span>High-Speed Automated Delivery Network</span>
           <Shield size={14} style={{ marginLeft: 4 }} />
         </div>
 
@@ -24,15 +24,15 @@ export const Hero: React.FC<HeroProps> = ({ totalServices, onExplore }) => {
         </h1>
 
         <p className="hero-subtitle">
-          DigitalSMM connects directly to Tier-1 provider infrastructure. Enjoy enterprise-grade
-          order dispatch, AES-256 encrypted credentials, and automated refill tracking at wholesale resale pricing.
+          DigitalSMM provides enterprise-grade automated order dispatch, AES-256 encrypted user credentials,
+          and automated refill & refund tracking at wholesale resale pricing.
         </p>
 
         {/* CTA buttons */}
         <div style={{ display: 'flex', gap: '14px', justifyContent: 'center', flexWrap: 'wrap' }}>
           <button className="btn btn-primary btn-lg" onClick={onExplore}>
             <Sparkles size={18} />
-            Explore 7,500+ Services
+            Explore {totalServices.toLocaleString()} Services
           </button>
           <a
             href="#platform-filters"
@@ -51,8 +51,8 @@ export const Hero: React.FC<HeroProps> = ({ totalServices, onExplore }) => {
         <div className="hero-stats-grid">
           <div className="stat-card">
             <Zap size={22} color="var(--primary-light)" />
-            <div className="stat-value">{totalServices.toLocaleString() || '7,568+'}</div>
-            <div className="stat-label">Active Provider Services</div>
+            <div className="stat-value">{totalServices.toLocaleString()}</div>
+            <div className="stat-label">Active Services</div>
           </div>
 
           <div className="stat-card">

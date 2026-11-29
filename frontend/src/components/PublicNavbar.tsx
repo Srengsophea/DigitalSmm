@@ -96,7 +96,9 @@ export const PublicNavbar: React.FC<PublicNavbarProps> = ({
             >
               <Layers size={15} />
               <span>Services</span>
-              <span className="public-nav-badge">7,500+</span>
+              {config.activeServicesCount > 0 && (
+                <span className="public-nav-badge">{config.activeServicesCount.toLocaleString()}</span>
+              )}
             </button>
 
             <button
@@ -244,7 +246,9 @@ export const PublicNavbar: React.FC<PublicNavbarProps> = ({
                   <span>Services</span>
                 </div>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                  <span className="public-nav-badge">7,500+</span>
+                  {config.activeServicesCount > 0 && (
+                    <span className="public-nav-badge">{config.activeServicesCount.toLocaleString()}</span>
+                  )}
                   <ChevronRight size={16} className="mobile-drawer-chevron" />
                 </div>
               </button>
