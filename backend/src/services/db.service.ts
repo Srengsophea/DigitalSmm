@@ -3,6 +3,7 @@ import path from 'path';
 import crypto from 'crypto';
 import bcrypt from 'bcryptjs';
 import { ENV } from '../config/env';
+import { toPublicServiceId } from '../utils/privacy';
 import {
   User,
   SafeUser,
@@ -713,6 +714,9 @@ export class DatabaseService {
 
   public async getServiceByIdAsync(id: string): Promise<ServiceItem | undefined> {
     const services = await this.getServicesAsync();
+    if (String(id).startsWith('srv_')) {
+      return services.find((s) => toPublicServiceId(s.id) === id);
+    }
     const numId = Number(id);
     return services.find(
       (s) => s.id === id || (!isNaN(numId) && s.externalId === numId) || s.id.endsWith(`_${id}`)
@@ -728,6 +732,9 @@ export class DatabaseService {
   }
 
   public getServiceById(id: string): ServiceItem | undefined {
+    if (String(id).startsWith('srv_')) {
+      return this.inMemoryServices.find((s) => toPublicServiceId(s.id) === id);
+    }
     const numId = Number(id);
     return this.inMemoryServices.find(
       (s) => s.id === id || (!isNaN(numId) && s.externalId === numId) || s.id.endsWith(`_${id}`)

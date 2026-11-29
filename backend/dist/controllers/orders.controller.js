@@ -5,6 +5,7 @@ const db_service_1 = require("../services/db.service");
 const smmfollows_service_1 = require("../services/smmfollows.service");
 const provider_service_1 = require("../services/provider.service");
 const telegram_service_1 = require("../services/telegram.service");
+const privacy_1 = require("../utils/privacy");
 // Prevent duplicate concurrent status syncs / refunds and throttle auto-polling
 const inFlightOrderUpdates = new Set();
 const lastOrderSyncAt = new Map();
@@ -73,21 +74,22 @@ class OrdersController {
             });
         }
         catch (netErr) {
+            console.error(`[${providerId}] order connection error:`, netErr?.message || netErr);
             res.status(400).json({
                 success: false,
-                error: `Provider connection error: ${netErr.message || 'Failed to reach upstream server'}. No funds were deducted.`,
+                error: `${(0, privacy_1.sanitizeUpstreamError)(netErr?.message, 'Order service temporarily unavailable. Please try again.')} No funds were deducted.`,
                 currentBalance: freshUser.balance,
             });
             return;
         }
         // 3. Handle provider rejection: ZERO FUNDS ARE DEBITED!
         if (!providerResult || !providerResult.order) {
-            const errorMsg = providerResult?.error || 'Provider rejected order';
+            const errorMsg = providerResult?.error || 'Order could not be processed';
             console.warn(`[${providerId}] order dispatch rejected: ${errorMsg}`);
             await db.logAudit('ORDER_REJECTED', `Order for "${service.name.slice(0, 30)}" rejected by ${providerId} (${errorMsg}). No funds deducted from ${req.user.username}.`, req.ip || '127.0.0.1', req.user.id, req.user.username);
             res.status(400).json({
                 success: false,
-                error: `Provider error: ${errorMsg}. No funds were deducted from your wallet.`,
+                error: `${(0, privacy_1.sanitizeUpstreamError)(errorMsg, 'Unable to place order right now. Please try again later.')} No funds were deducted from your wallet.`,
                 currentBalance: freshUser.balance,
             });
             return;
@@ -146,10 +148,11 @@ class OrdersController {
             charge,
             profit,
         });
+        const isAdmin = req.user.role === 'ADMIN';
         res.status(201).json({
             success: true,
-            message: 'Order placed successfully and forwarded to provider!',
-            order: localOrder,
+            message: 'Order placed successfully!',
+            order: isAdmin ? localOrder : (0, privacy_1.sanitizeOrderForUser)(localOrder),
             newBalance: debitResult.newBalance,
         });
     }
@@ -214,7 +217,7 @@ class OrdersController {
                 });
             }
             catch (err) {
-                results.push({ line: i + 1, raw: line, success: false, error: err.message || 'Provider connection error' });
+                results.push({ line: i + 1, raw: line, success: false, error: (0, privacy_1.sanitizeUpstreamError)(err?.message, 'Service temporarily unavailable') });
                 continue;
             }
             if (providerResult && providerResult.order) {
@@ -254,12 +257,12 @@ class OrdersController {
                     charge,
                     profit,
                 });
-                results.push({ line: i + 1, raw: line, success: true, orderId: localOrder.id, externalOrderId: providerResult.order, charge });
+                results.push({ line: i + 1, raw: line, success: true, orderId: localOrder.id, charge });
                 successfulCount++;
             }
             else {
                 // Provider rejected: no deduction from user!
-                results.push({ line: i + 1, raw: line, success: false, error: providerResult?.error || 'Provider rejected' });
+                results.push({ line: i + 1, raw: line, success: false, error: (0, privacy_1.sanitizeUpstreamError)(providerResult?.error, 'Order could not be processed') });
             }
         }
         const finalUser = db.getUserById(req.user.id);
@@ -309,6 +312,7 @@ class OrdersController {
             if (s.externalId)
                 serviceMap.set(s.externalId.toString(), s);
         });
+        const isAdmin = req.user.role === 'ADMIN';
         const enrichedOrders = orders.map((o) => {
             let refill = o.refill;
             let cancel = o.cancel;
@@ -322,11 +326,12 @@ class OrdersController {
                         cancel = svc.cancel;
                 }
             }
-            return {
+            const normalized = {
                 ...o,
                 refill: Boolean(refill),
                 cancel: Boolean(cancel),
             };
+            return isAdmin ? normalized : (0, privacy_1.sanitizeOrderForUser)(normalized);
         });
         res.json({
             success: true,
@@ -384,8 +389,9 @@ class OrdersController {
             res.status(403).json({ success: false, error: 'Unauthorized access to this order' });
             return;
         }
+        const isAdmin = req.user?.role === 'ADMIN';
         if (!order.externalOrderId) {
-            res.json({ success: true, order });
+            res.json({ success: true, order: isAdmin ? order : (0, privacy_1.sanitizeOrderForUser)(order) });
             return;
         }
         try {
@@ -409,20 +415,21 @@ class OrdersController {
                 }
             }
             if (statusRes.error) {
-                res.status(400).json({ success: false, error: statusRes.error });
+                res.status(400).json({ success: false, error: (0, privacy_1.sanitizeUpstreamError)(statusRes.error, 'Could not sync order status') });
                 return;
             }
             const updated = await OrdersController.processOrderStatusUpdate(order, statusRes);
             const freshUser = db.getUserById(order.userId);
+            const finalOrder = updated || order;
             res.json({
                 success: true,
-                order: updated || order,
-                providerStatus: statusRes,
+                order: isAdmin ? finalOrder : (0, privacy_1.sanitizeOrderForUser)(finalOrder),
+                ...(isAdmin ? { providerStatus: statusRes } : {}),
                 newBalance: freshUser?.balance,
             });
         }
         catch (err) {
-            res.status(500).json({ success: false, error: err.message || 'Failed to check status' });
+            res.status(500).json({ success: false, error: (0, privacy_1.sanitizeUpstreamError)(err?.message, 'Failed to check order status') });
         }
     }
     /**
@@ -675,18 +682,17 @@ class OrdersController {
             const pid = OrdersController.resolveOrderProvider(order);
             const refillResult = await provider_service_1.ProviderService.getInstance().refillOrder(pid, order.externalOrderId);
             if (refillResult.error) {
-                res.status(400).json({ success: false, error: refillResult.error });
+                res.status(400).json({ success: false, error: (0, privacy_1.sanitizeUpstreamError)(refillResult.error, 'Refill request could not be processed') });
                 return;
             }
             await db.logAudit('ORDER_REFILL', `Refill requested for order #${order.id.slice(0, 8)} on ${pid} (refill #${refillResult.refill})`, req.ip || '127.0.0.1', req.user.id, req.user.username);
             res.json({
                 success: true,
                 message: 'Refill requested successfully!',
-                refillId: refillResult.refill,
             });
         }
         catch (err) {
-            res.status(500).json({ success: false, error: err.message || 'Failed to request refill' });
+            res.status(500).json({ success: false, error: (0, privacy_1.sanitizeUpstreamError)(err?.message, 'Failed to request refill') });
         }
     }
     /**
@@ -717,19 +723,19 @@ class OrdersController {
             const cancelResult = await provider_service_1.ProviderService.getInstance().cancelOrders(pid, [order.externalOrderId]);
             if (cancelResult && typeof cancelResult === 'object') {
                 if (cancelResult.error) {
-                    res.status(400).json({ success: false, error: cancelResult.error });
+                    res.status(400).json({ success: false, error: (0, privacy_1.sanitizeUpstreamError)(cancelResult.error, 'Cancellation request not eligible') });
                     return;
                 }
                 if (Array.isArray(cancelResult) && cancelResult.length > 0) {
                     const item = cancelResult[0];
                     if (item?.cancel?.error) {
-                        res.status(400).json({ success: false, error: item.cancel.error });
+                        res.status(400).json({ success: false, error: (0, privacy_1.sanitizeUpstreamError)(item.cancel.error, 'Cancellation request not eligible') });
                         return;
                     }
                 }
                 const keyed = cancelResult[String(order.externalOrderId)];
                 if (keyed?.error || keyed?.cancel?.error) {
-                    res.status(400).json({ success: false, error: keyed.error || keyed.cancel.error });
+                    res.status(400).json({ success: false, error: (0, privacy_1.sanitizeUpstreamError)(keyed.error || keyed.cancel.error, 'Cancellation request not eligible') });
                     return;
                 }
             }
@@ -748,17 +754,18 @@ class OrdersController {
                 // Provider may cancel asynchronously over the next minute; background sync will catch it
             }
             const freshUser = db.getUserById(order.userId);
+            const isAdmin = req.user.role === 'ADMIN';
             res.json({
                 success: true,
                 message: latestOrder.status === 'CANCELED'
                     ? 'Order canceled and refunded to your wallet!'
-                    : 'Cancellation requested from provider! Balance will auto-refund once provider confirms.',
-                order: latestOrder,
+                    : 'Cancellation requested! Balance will auto-refund once cancellation completes.',
+                order: isAdmin ? latestOrder : (0, privacy_1.sanitizeOrderForUser)(latestOrder),
                 newBalance: freshUser?.balance,
             });
         }
         catch (err) {
-            res.status(500).json({ success: false, error: err.message || 'Failed to request cancellation' });
+            res.status(500).json({ success: false, error: (0, privacy_1.sanitizeUpstreamError)(err?.message, 'Failed to request cancellation') });
         }
     }
 }

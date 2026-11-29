@@ -16,7 +16,9 @@ import { OrdersController } from './controllers/orders.controller';
 
 const app = express();
 
-// Trust reverse proxy (Nginx / Cloudflare) for accurate client IP resolution and rate limiting
+// Hide Express fingerprint headers and trust reverse proxy (Nginx / Cloudflare)
+app.disable('x-powered-by');
+app.set('etag', false);
 app.set('trust proxy', 1);
 
 // Security HTTP headers (XSS filter, Clickjacking denial, NoSniff, HSTS)
@@ -53,7 +55,7 @@ app.use(
       if (!origin || allowedOrigins.includes(origin)) {
         return callback(null, true);
       }
-      return callback(new Error(`Blocked by CORS policy: Origin ${origin} is not allowed`));
+      return callback(new Error('Origin not allowed'));
     },
     credentials: true,
     methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
@@ -119,27 +121,23 @@ app.use('/api/admin', adminRoutes);
 app.use('/api/v2', apiV2Routes);
 app.use('/api/tickets', ticketsRoutes);
 
-// Health check endpoint
-app.get('/api/health', (req: Request, res: Response) => {
-  res.json({
-    status: 'healthy',
-    service: 'DigitalSMM Secure API',
-    timestamp: new Date().toISOString(),
-    uptime: process.uptime(),
-  });
+// Minimal health check endpoint (no server/uptime fingerprinting)
+app.get('/api/health', (_req: Request, res: Response) => {
+  res.json({ ok: true });
 });
 
 // 404 Handler
-app.use((req: Request, res: Response) => {
-  res.status(404).json({ success: false, error: `Route not found: ${req.method} ${req.originalUrl}` });
+app.use((_req: Request, res: Response) => {
+  res.status(404).json({ success: false, error: 'Endpoint not found' });
 });
 
 // Centralized Error Handler
-app.use((err: any, req: Request, res: Response, next: NextFunction) => {
+app.use((err: any, _req: Request, res: Response, _next: NextFunction) => {
   console.error('Unhandled Server Error:', err);
-  res.status(err.status || 500).json({
+  const status = Number(err?.status) || 500;
+  res.status(status).json({
     success: false,
-    error: ENV.NODE_ENV === 'production' ? 'Internal server error' : err.message || 'Unknown error',
+    error: status >= 500 ? 'Internal server error' : err?.message || 'Request failed',
   });
 });
 
@@ -159,13 +157,10 @@ const orderSyncInitialTimer = setTimeout(() => {
   }, 60 * 1000);
 }, 25 * 1000);
 
-const server = app.listen(ENV.PORT, () => {
+const server = app.listen(ENV.PORT, ENV.HOST, () => {
   console.log('====================================================');
-  console.log(`🚀 DigitalSMM Backend running on port ${ENV.PORT}`);
+  console.log(`🚀 DigitalSMM Backend running on ${ENV.HOST}:${ENV.PORT}`);
   console.log(`🔒 Security: AES-256-GCM Encryption, BCrypt & Strict CORS Active`);
-  console.log(`🌐 Provider: SMMFollows API Connected`);
-  console.log(`🔑 Reseller API v2 Ready at: http://localhost:${ENV.PORT}/api/v2`);
-  console.log(`👤 Admin: ${ENV.ADMIN_EMAIL} (Password protected in secure env)`);
   console.log('====================================================');
 });
 

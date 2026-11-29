@@ -10,6 +10,7 @@ dotenv_1.default.config({ path: path_1.default.resolve(__dirname, '../../.env') 
 const defaultEncryptionKey = process.env.ENCRYPTION_KEY || 'digitalsmm_aes256_gcm_master_key_v2_2026_secure!';
 exports.ENV = {
     PORT: parseInt(process.env.PORT || '5000', 10),
+    HOST: process.env.HOST || '0.0.0.0',
     NODE_ENV: process.env.NODE_ENV || 'development',
     JWT_SECRET: process.env.JWT_SECRET || 'digitalsmm_jwt_super_secure_secret_2026_xyz987',
     JWT_EXPIRES_IN: process.env.JWT_EXPIRES_IN || '7d',

@@ -4,6 +4,7 @@ import { OrdersController } from './orders.controller';
 import { SMMFollowsService } from '../services/smmfollows.service';
 import { ProviderService } from '../services/provider.service';
 import { TelegramService } from '../services/telegram.service';
+import { sanitizeUpstreamError } from '../utils/privacy';
 
 /**
  * Standard SMM Panel API v2 endpoint for resellers & automated bots
@@ -106,12 +107,12 @@ export class ApiV2Controller {
             interval: req.body.interval ? parseInt(req.body.interval, 10) : undefined,
           });
         } catch (err: any) {
-          res.status(400).json({ error: err.message || 'Provider connection error' });
+          res.status(400).json({ error: sanitizeUpstreamError(err?.message, 'Order service temporarily unavailable') });
           return;
         }
 
         if (!providerResult || !providerResult.order) {
-          res.status(400).json({ error: providerResult?.error || 'Provider rejection' });
+          res.status(400).json({ error: sanitizeUpstreamError(providerResult?.error, 'Order could not be processed') });
           return;
         }
 

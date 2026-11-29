@@ -5,6 +5,7 @@ import { ProviderService } from '../services/provider.service';
 import { TelegramService } from '../services/telegram.service';
 import { AuthenticatedRequest } from '../middleware/auth.middleware';
 import { OrderStatus } from '../models/types';
+import { sanitizeOrderForUser, sanitizeUpstreamError } from '../utils/privacy';
 
 // Prevent duplicate concurrent status syncs / refunds and throttle auto-polling
 const inFlightOrderUpdates = new Set<string>();
@@ -84,9 +85,10 @@ export class OrdersController {
         interval,
       });
     } catch (netErr: any) {
+      console.error(`[${providerId}] order connection error:`, netErr?.message || netErr);
       res.status(400).json({
         success: false,
-        error: `Provider connection error: ${netErr.message || 'Failed to reach upstream server'}. No funds were deducted.`,
+        error: `${sanitizeUpstreamError(netErr?.message, 'Order service temporarily unavailable. Please try again.')} No funds were deducted.`,
         currentBalance: freshUser.balance,
       });
       return;
@@ -94,7 +96,7 @@ export class OrdersController {
 
     // 3. Handle provider rejection: ZERO FUNDS ARE DEBITED!
     if (!providerResult || !providerResult.order) {
-      const errorMsg = providerResult?.error || 'Provider rejected order';
+      const errorMsg = providerResult?.error || 'Order could not be processed';
       console.warn(`[${providerId}] order dispatch rejected: ${errorMsg}`);
 
       await db.logAudit(
@@ -107,7 +109,7 @@ export class OrdersController {
 
       res.status(400).json({
         success: false,
-        error: `Provider error: ${errorMsg}. No funds were deducted from your wallet.`,
+        error: `${sanitizeUpstreamError(errorMsg, 'Unable to place order right now. Please try again later.')} No funds were deducted from your wallet.`,
         currentBalance: freshUser.balance,
       });
       return;
@@ -184,10 +186,11 @@ export class OrdersController {
       profit,
     });
 
+    const isAdmin = req.user.role === 'ADMIN';
     res.status(201).json({
       success: true,
-      message: 'Order placed successfully and forwarded to provider!',
-      order: localOrder,
+      message: 'Order placed successfully!',
+      order: isAdmin ? localOrder : sanitizeOrderForUser(localOrder),
       newBalance: debitResult.newBalance,
     });
   }
@@ -263,7 +266,7 @@ export class OrdersController {
           quantity,
         });
       } catch (err: any) {
-        results.push({ line: i + 1, raw: line, success: false, error: err.message || 'Provider connection error' });
+        results.push({ line: i + 1, raw: line, success: false, error: sanitizeUpstreamError(err?.message, 'Service temporarily unavailable') });
         continue;
       }
 
@@ -314,11 +317,11 @@ export class OrdersController {
           profit,
         });
 
-        results.push({ line: i + 1, raw: line, success: true, orderId: localOrder.id, externalOrderId: providerResult.order, charge });
+        results.push({ line: i + 1, raw: line, success: true, orderId: localOrder.id, charge });
         successfulCount++;
       } else {
         // Provider rejected: no deduction from user!
-        results.push({ line: i + 1, raw: line, success: false, error: providerResult?.error || 'Provider rejected' });
+        results.push({ line: i + 1, raw: line, success: false, error: sanitizeUpstreamError(providerResult?.error, 'Order could not be processed') });
       }
     }
 
@@ -381,6 +384,7 @@ export class OrdersController {
       if (s.externalId) serviceMap.set(s.externalId.toString(), s);
     });
 
+    const isAdmin = req.user.role === 'ADMIN';
     const enrichedOrders = orders.map((o) => {
       let refill = o.refill;
       let cancel = o.cancel;
@@ -393,11 +397,12 @@ export class OrdersController {
           if (cancel === undefined) cancel = svc.cancel;
         }
       }
-      return {
+      const normalized = {
         ...o,
         refill: Boolean(refill),
         cancel: Boolean(cancel),
       };
+      return isAdmin ? normalized : sanitizeOrderForUser(normalized);
     });
 
     res.json({
@@ -469,8 +474,9 @@ export class OrdersController {
       return;
     }
 
+    const isAdmin = req.user?.role === 'ADMIN';
     if (!order.externalOrderId) {
-      res.json({ success: true, order });
+      res.json({ success: true, order: isAdmin ? order : sanitizeOrderForUser(order) });
       return;
     }
 
@@ -497,21 +503,22 @@ export class OrdersController {
       }
 
       if (statusRes.error) {
-        res.status(400).json({ success: false, error: statusRes.error });
+        res.status(400).json({ success: false, error: sanitizeUpstreamError(statusRes.error, 'Could not sync order status') });
         return;
       }
 
       const updated = await OrdersController.processOrderStatusUpdate(order, statusRes);
       const freshUser = db.getUserById(order.userId);
+      const finalOrder = updated || order;
 
       res.json({
         success: true,
-        order: updated || order,
-        providerStatus: statusRes,
+        order: isAdmin ? finalOrder : sanitizeOrderForUser(finalOrder),
+        ...(isAdmin ? { providerStatus: statusRes } : {}),
         newBalance: freshUser?.balance,
       });
     } catch (err: any) {
-      res.status(500).json({ success: false, error: err.message || 'Failed to check status' });
+      res.status(500).json({ success: false, error: sanitizeUpstreamError(err?.message, 'Failed to check order status') });
     }
   }
 
@@ -806,7 +813,7 @@ export class OrdersController {
       const refillResult = await ProviderService.getInstance().refillOrder(pid, order.externalOrderId);
 
       if (refillResult.error) {
-        res.status(400).json({ success: false, error: refillResult.error });
+        res.status(400).json({ success: false, error: sanitizeUpstreamError(refillResult.error, 'Refill request could not be processed') });
         return;
       }
 
@@ -821,10 +828,9 @@ export class OrdersController {
       res.json({
         success: true,
         message: 'Refill requested successfully!',
-        refillId: refillResult.refill,
       });
     } catch (err: any) {
-      res.status(500).json({ success: false, error: err.message || 'Failed to request refill' });
+      res.status(500).json({ success: false, error: sanitizeUpstreamError(err?.message, 'Failed to request refill') });
     }
   }
 
@@ -862,19 +868,19 @@ export class OrdersController {
 
       if (cancelResult && typeof cancelResult === 'object') {
         if (cancelResult.error) {
-          res.status(400).json({ success: false, error: cancelResult.error });
+          res.status(400).json({ success: false, error: sanitizeUpstreamError(cancelResult.error, 'Cancellation request not eligible') });
           return;
         }
         if (Array.isArray(cancelResult) && cancelResult.length > 0) {
           const item = cancelResult[0];
           if (item?.cancel?.error) {
-            res.status(400).json({ success: false, error: item.cancel.error });
+            res.status(400).json({ success: false, error: sanitizeUpstreamError(item.cancel.error, 'Cancellation request not eligible') });
             return;
           }
         }
         const keyed = cancelResult[String(order.externalOrderId)];
         if (keyed?.error || keyed?.cancel?.error) {
-          res.status(400).json({ success: false, error: keyed.error || keyed.cancel.error });
+          res.status(400).json({ success: false, error: sanitizeUpstreamError(keyed.error || keyed.cancel.error, 'Cancellation request not eligible') });
           return;
         }
       }
@@ -900,17 +906,18 @@ export class OrdersController {
       }
 
       const freshUser = db.getUserById(order.userId);
+      const isAdmin = req.user.role === 'ADMIN';
       res.json({
         success: true,
         message:
           latestOrder.status === 'CANCELED'
             ? 'Order canceled and refunded to your wallet!'
-            : 'Cancellation requested from provider! Balance will auto-refund once provider confirms.',
-        order: latestOrder,
+            : 'Cancellation requested! Balance will auto-refund once cancellation completes.',
+        order: isAdmin ? latestOrder : sanitizeOrderForUser(latestOrder),
         newBalance: freshUser?.balance,
       });
     } catch (err: any) {
-      res.status(500).json({ success: false, error: err.message || 'Failed to request cancellation' });
+      res.status(500).json({ success: false, error: sanitizeUpstreamError(err?.message, 'Failed to request cancellation') });
     }
   }
 }

@@ -7,6 +7,7 @@ exports.ServicesController = void 0;
 const jsonwebtoken_1 = __importDefault(require("jsonwebtoken"));
 const db_service_1 = require("../services/db.service");
 const env_1 = require("../config/env");
+const privacy_1 = require("../utils/privacy");
 let isSyncing = false;
 function isRequesterAdmin(req) {
     const authHeader = req.headers.authorization;
@@ -64,9 +65,8 @@ class ServicesController {
             const outputServices = isAdmin
                 ? services
                 : services.map((s) => ({
-                    id: s.id,
+                    id: (0, privacy_1.toPublicServiceId)(s.id),
                     externalId: s.externalId,
-                    provider: s.provider || 'smmfollows',
                     name: s.name,
                     category: s.category,
                     platform: s.platform,
@@ -111,9 +111,8 @@ class ServicesController {
             const safeService = isAdmin
                 ? service
                 : {
-                    id: service.id,
+                    id: (0, privacy_1.toPublicServiceId)(service.id),
                     externalId: service.externalId,
-                    provider: service.provider || 'smmfollows',
                     name: service.name,
                     category: service.category,
                     platform: service.platform,
@@ -160,7 +159,7 @@ class ServicesController {
             });
         }
         catch (err) {
-            res.status(500).json({ success: false, error: err.message || 'Failed to sync services from provider' });
+            res.status(500).json({ success: false, error: (0, privacy_1.sanitizeUpstreamError)(err.message, 'Failed to sync services') });
         }
         finally {
             isSyncing = false;

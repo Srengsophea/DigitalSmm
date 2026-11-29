@@ -6,6 +6,7 @@ const orders_controller_1 = require("./orders.controller");
 const smmfollows_service_1 = require("../services/smmfollows.service");
 const provider_service_1 = require("../services/provider.service");
 const telegram_service_1 = require("../services/telegram.service");
+const privacy_1 = require("../utils/privacy");
 /**
  * Standard SMM Panel API v2 endpoint for resellers & automated bots
  * Resellers send POST to /api/v2 with { key, action, ... }
@@ -93,11 +94,11 @@ class ApiV2Controller {
                     });
                 }
                 catch (err) {
-                    res.status(400).json({ error: err.message || 'Provider connection error' });
+                    res.status(400).json({ error: (0, privacy_1.sanitizeUpstreamError)(err?.message, 'Order service temporarily unavailable') });
                     return;
                 }
                 if (!providerResult || !providerResult.order) {
-                    res.status(400).json({ error: providerResult?.error || 'Provider rejection' });
+                    res.status(400).json({ error: (0, privacy_1.sanitizeUpstreamError)(providerResult?.error, 'Order could not be processed') });
                     return;
                 }
                 const debit = await db.adjustUserBalance(user.id, -charge, 'ORDER_CHARGE', undefined, `API Order: ${service.name} (Qty: ${quantity})`);

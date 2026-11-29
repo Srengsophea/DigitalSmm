@@ -164,7 +164,7 @@ export const OrdersView: React.FC<OrdersViewProps> = ({ onBuyService }) => {
 
   const handleCancelOrder = async (order: OrderItem) => {
     if (actingOrderId === order.id) return;
-    if (!window.confirm(`Request cancellation from provider for Order #${order.id.slice(0, 7)}?`)) {
+    if (!window.confirm(`Request cancellation for Order #${order.id.slice(0, 7)}?`)) {
       return;
     }
     setActingOrderId(order.id);
@@ -709,10 +709,10 @@ export const OrdersView: React.FC<OrdersViewProps> = ({ onBuyService }) => {
                           <span>Buy</span>
                         </button>
 
-                        {!['COMPLETED', 'CANCELED'].includes(order.status) && order.externalOrderId && (
+                        {!['COMPLETED', 'CANCELED', 'PARTIAL'].includes(order.status) && ((order as any).canSync ?? Boolean(order.externalOrderId)) && (
                           <button
                             type="button"
-                            title="Check live status from provider"
+                            title="Check live order status"
                             disabled={checkingOrderId === order.id}
                             onClick={() => handleCheckLiveStatus(order)}
                             style={{
@@ -738,7 +738,7 @@ export const OrdersView: React.FC<OrdersViewProps> = ({ onBuyService }) => {
                         {order.refill && (order.status === 'COMPLETED' || order.status === 'PARTIAL') && (
                           <button
                             className="btn-order-refill"
-                            title="Request Refill guarantee from provider"
+                            title="Request refill guarantee"
                             disabled={actingOrderId === order.id}
                             onClick={() => handleRefillOrder(order)}
                             style={{
@@ -766,7 +766,7 @@ export const OrdersView: React.FC<OrdersViewProps> = ({ onBuyService }) => {
                         {order.cancel && (order.status === 'PENDING' || order.status === 'PROCESSING' || order.status === 'IN_PROGRESS') && (
                           <button
                             className="btn-order-cancel"
-                            title="Request order cancellation from provider"
+                            title="Request order cancellation"
                             disabled={actingOrderId === order.id}
                             onClick={() => handleCancelOrder(order)}
                             style={{

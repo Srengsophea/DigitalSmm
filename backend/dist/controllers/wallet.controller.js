@@ -120,7 +120,7 @@ class WalletController {
             console.error('Bakong KHQR generation error:', err);
             res.status(500).json({
                 success: false,
-                error: `Failed to generate genuine Bakong KHQR: ${err.message}`,
+                error: 'Payment gateway temporarily unavailable. Please try again.',
             });
         }
     }

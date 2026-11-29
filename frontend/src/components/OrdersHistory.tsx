@@ -162,7 +162,7 @@ export const OrdersHistory: React.FC = () => {
           <thead>
             <tr>
               <th>Order ID</th>
-              <th>Provider Ref</th>
+              <th>Service Ref</th>
               <th style={{ minWidth: 380 }}>Service & Target Link</th>
               <th>Quantity</th>
               <th>Charge</th>
@@ -196,14 +196,14 @@ export const OrdersHistory: React.FC = () => {
                     </span>
                   </td>
 
-                  {/* SMMFollows Provider ID */}
+                  {/* Service / Ref ID */}
                   <td>
                     {order.externalOrderId ? (
                       <span className="badge badge-cyan" style={{ fontFamily: 'var(--font-mono)' }}>
                         #{order.externalOrderId}
                       </span>
                     ) : (
-                      <span style={{ color: 'var(--text-muted)', fontSize: '0.8rem' }}>None</span>
+                      <span style={{ color: 'var(--text-muted)', fontSize: '0.8rem' }}>-</span>
                     )}
                   </td>
 

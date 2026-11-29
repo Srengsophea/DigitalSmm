@@ -3,6 +3,7 @@ import jwt from 'jsonwebtoken';
 import { DatabaseService } from '../services/db.service';
 import { AuthenticatedRequest } from '../middleware/auth.middleware';
 import { ENV } from '../config/env';
+import { sanitizeUpstreamError, toPublicServiceId } from '../utils/privacy';
 
 let isSyncing = false;
 
@@ -72,9 +73,8 @@ export class ServicesController {
       const outputServices = isAdmin
         ? services
         : services.map((s) => ({
-            id: s.id,
+            id: toPublicServiceId(s.id),
             externalId: s.externalId,
-            provider: s.provider || 'smmfollows',
             name: s.name,
             category: s.category,
             platform: s.platform,
@@ -124,9 +124,8 @@ export class ServicesController {
       const safeService = isAdmin
         ? service
         : {
-            id: service.id,
+            id: toPublicServiceId(service.id),
             externalId: service.externalId,
-            provider: service.provider || 'smmfollows',
             name: service.name,
             category: service.category,
             platform: service.platform,
@@ -184,7 +183,7 @@ export class ServicesController {
         totalServices: freshServices.length,
       });
     } catch (err: any) {
-      res.status(500).json({ success: false, error: err.message || 'Failed to sync services from provider' });
+      res.status(500).json({ success: false, error: sanitizeUpstreamError(err.message, 'Failed to sync services') });
     } finally {
       isSyncing = false;
     }

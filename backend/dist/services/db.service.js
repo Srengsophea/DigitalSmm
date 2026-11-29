@@ -10,6 +10,7 @@ const path_1 = __importDefault(require("path"));
 const crypto_1 = __importDefault(require("crypto"));
 const bcryptjs_1 = __importDefault(require("bcryptjs"));
 const env_1 = require("../config/env");
+const privacy_1 = require("../utils/privacy");
 const encryption_service_1 = require("./encryption.service");
 const smmfollows_service_1 = require("./smmfollows.service");
 const provider_service_1 = require("./provider.service");
@@ -631,6 +632,9 @@ class DatabaseService {
     }
     async getServiceByIdAsync(id) {
         const services = await this.getServicesAsync();
+        if (String(id).startsWith('srv_')) {
+            return services.find((s) => (0, privacy_1.toPublicServiceId)(s.id) === id);
+        }
         const numId = Number(id);
         return services.find((s) => s.id === id || (!isNaN(numId) && s.externalId === numId) || s.id.endsWith(`_${id}`));
     }
@@ -642,6 +646,9 @@ class DatabaseService {
         return services.find((s) => s.externalId === externalId);
     }
     getServiceById(id) {
+        if (String(id).startsWith('srv_')) {
+            return this.inMemoryServices.find((s) => (0, privacy_1.toPublicServiceId)(s.id) === id);
+        }
         const numId = Number(id);
         return this.inMemoryServices.find((s) => s.id === id || (!isNaN(numId) && s.externalId === numId) || s.id.endsWith(`_${id}`));
     }

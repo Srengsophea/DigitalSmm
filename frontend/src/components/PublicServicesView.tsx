@@ -290,7 +290,7 @@ export const PublicServicesView: React.FC<PublicServicesViewProps> = ({
                                 color: isDark ? '#4ade80' : '#15803d',
                                 border: isDark ? '1px solid rgba(74, 222, 128, 0.3)' : '1px solid #bbf7d0',
                               }}
-                              title="Refill Guaranteed on SMMFollows"
+                              title="Refill Guarantee Supported"
                             >
                               <CheckCircle2 size={11} /> Refill
                             </span>
@@ -309,7 +309,7 @@ export const PublicServicesView: React.FC<PublicServicesViewProps> = ({
                                 color: isDark ? '#fde68a' : '#b45309',
                                 border: isDark ? '1px solid rgba(253, 230, 138, 0.3)' : '1px solid #fde68a',
                               }}
-                              title="Cancel Button Available on SMMFollows"
+                              title="Cancellation Supported"
                             >
                               <XCircle size={11} /> Cancel
                             </span>
