@@ -35,7 +35,7 @@ export interface OrdersViewProps {
 }
 
 export const OrdersView: React.FC<OrdersViewProps> = ({ onBuyService }) => {
-  const { user, showToast } = useAuth();
+  const { user, showToast, refreshProfile } = useAuth();
   const { theme } = useTheme();
   const isDark = theme === 'dark';
   const [allOrders, setAllOrders] = useState<OrderItem[]>([]);
@@ -58,13 +58,34 @@ export const OrdersView: React.FC<OrdersViewProps> = ({ onBuyService }) => {
     { label: 'Canceled', color: '#ef4444', isSolid: false },
   ];
 
+  const applySyncedOrders = (incomingOrders: OrderItem[]) => {
+    setAllOrders((prev) => {
+      if (prev.length > 0) {
+        const prevMap = new Map(prev.map((o) => [o.id, o]));
+        const hasNewRefundOrCancel = incomingOrders.some((nextOrder) => {
+          const oldOrder = prevMap.get(nextOrder.id);
+          if (!oldOrder) return false;
+          const becameRefunded = Boolean(nextOrder.isRefunded) && !oldOrder.isRefunded;
+          const becameRefundedStatus =
+            (nextOrder.status === 'CANCELED' || nextOrder.status === 'PARTIAL') &&
+            oldOrder.status !== nextOrder.status;
+          return becameRefunded || becameRefundedStatus;
+        });
+        if (hasNewRefundOrCancel) {
+          refreshProfile().catch(() => {});
+        }
+      }
+      return incomingOrders;
+    });
+  };
+
   // Single fast API fetch (no duplicate parallel provider sync)
   const fetchOrders = async (forceSync = false) => {
     setIsLoading(true);
     try {
       const data = await api.orders.getMyOrders({ forceSync });
       if (data.success) {
-        setAllOrders(data.orders || []);
+        applySyncedOrders(data.orders || []);
       }
     } catch (err: any) {
       showToast(err.message || 'Failed to load orders', 'error');
@@ -100,7 +121,20 @@ export const OrdersView: React.FC<OrdersViewProps> = ({ onBuyService }) => {
       const res = await api.orders.checkLiveStatus(order.id);
       if (res.success && res.order) {
         setAllOrders((prev) => prev.map((o) => (o.id === order.id ? { ...o, ...res.order } : o)));
-        showToast(`Order #${order.id.slice(0, 7)}: ${res.order.status}`, 'info');
+        if (
+          res.newBalance !== undefined ||
+          res.order.isRefunded ||
+          res.order.status === 'CANCELED' ||
+          res.order.status === 'PARTIAL'
+        ) {
+          refreshProfile().catch(() => {});
+        }
+        showToast(
+          res.order.isRefunded
+            ? `Order #${order.id.slice(0, 7)}: ${res.order.status} (Refunded $${Number((res.order as any).refundAmount ?? res.order.refundedAmount ?? 0).toFixed(4)})`
+            : `Order #${order.id.slice(0, 7)}: ${res.order.status}`,
+          res.order.isRefunded ? 'success' : 'info'
+        );
       } else {
         showToast(res.error || 'Could not sync status', 'error');
       }
@@ -138,7 +172,11 @@ export const OrdersView: React.FC<OrdersViewProps> = ({ onBuyService }) => {
       const res = await api.orders.cancelOrder(order.id);
       if (res.success) {
         showToast(res.message || 'Cancellation requested successfully!', 'success');
-        fetchOrders();
+        if (res.order) {
+          setAllOrders((prev) => prev.map((o) => (o.id === order.id ? { ...o, ...res.order } : o)));
+        }
+        fetchOrders(true);
+        refreshProfile().catch(() => {});
       } else {
         showToast(res.error || 'Failed to cancel order', 'error');
       }
@@ -169,13 +207,13 @@ export const OrdersView: React.FC<OrdersViewProps> = ({ onBuyService }) => {
 
   // Auto-sync active orders smoothly every 30 seconds in the background
   useEffect(() => {
-    const hasActive = allOrders.some((o) => !['COMPLETED', 'CANCELED'].includes(o.status));
+    const hasActive = allOrders.some((o) => !['COMPLETED', 'CANCELED', 'PARTIAL'].includes(o.status));
     if (!hasActive) return;
     const timer = setInterval(() => {
       api.orders
         .getMyOrders({ forceSync: true })
         .then((res) => {
-          if (res.success && res.orders) setAllOrders(res.orders);
+          if (res.success && res.orders) applySyncedOrders(res.orders);
         })
         .catch(() => {});
     }, 30000);

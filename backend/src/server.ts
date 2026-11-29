@@ -12,6 +12,7 @@ import adminRoutes from './routes/admin.routes';
 import apiV2Routes from './routes/api-v2.routes';
 import ticketsRoutes from './routes/tickets.routes';
 import { DatabaseService } from './services/db.service';
+import { OrdersController } from './controllers/orders.controller';
 
 const app = express();
 
@@ -145,6 +146,19 @@ app.use((err: any, req: Request, res: Response, next: NextFunction) => {
 // Initialize database
 DatabaseService.getInstance();
 
+// Background order status & refund synchronization (wait 25s for DB hydration, then poll every 60s)
+let orderSyncInterval: NodeJS.Timeout | null = null;
+const orderSyncInitialTimer = setTimeout(() => {
+  OrdersController.syncAllActiveOrdersBackground().catch((err) => {
+    console.error('[Server] Initial background order sync failed:', err?.message || err);
+  });
+  orderSyncInterval = setInterval(() => {
+    OrdersController.syncAllActiveOrdersBackground().catch((err) => {
+      console.error('[Server] Background order sync failed:', err?.message || err);
+    });
+  }, 60 * 1000);
+}, 25 * 1000);
+
 const server = app.listen(ENV.PORT, () => {
   console.log('====================================================');
   console.log(`🚀 DigitalSMM Backend running on port ${ENV.PORT}`);
@@ -163,6 +177,11 @@ server.headersTimeout = 66000;
 // Graceful shutdown
 process.on('SIGINT', () => {
   console.log('Gracefully stopping server...');
+  clearTimeout(orderSyncInitialTimer);
+  if (orderSyncInterval) {
+    clearInterval(orderSyncInterval);
+    orderSyncInterval = null;
+  }
   server.close(() => {
     process.exit(0);
   });

@@ -17,6 +17,7 @@ const admin_routes_1 = __importDefault(require("./routes/admin.routes"));
 const api_v2_routes_1 = __importDefault(require("./routes/api-v2.routes"));
 const tickets_routes_1 = __importDefault(require("./routes/tickets.routes"));
 const db_service_1 = require("./services/db.service");
+const orders_controller_1 = require("./controllers/orders.controller");
 const app = (0, express_1.default)();
 // Trust reverse proxy (Nginx / Cloudflare) for accurate client IP resolution and rate limiting
 app.set('trust proxy', 1);
@@ -131,6 +132,18 @@ app.use((err, req, res, next) => {
 });
 // Initialize database
 db_service_1.DatabaseService.getInstance();
+// Background order status & refund synchronization (wait 25s for DB hydration, then poll every 60s)
+let orderSyncInterval = null;
+const orderSyncInitialTimer = setTimeout(() => {
+    orders_controller_1.OrdersController.syncAllActiveOrdersBackground().catch((err) => {
+        console.error('[Server] Initial background order sync failed:', err?.message || err);
+    });
+    orderSyncInterval = setInterval(() => {
+        orders_controller_1.OrdersController.syncAllActiveOrdersBackground().catch((err) => {
+            console.error('[Server] Background order sync failed:', err?.message || err);
+        });
+    }, 60 * 1000);
+}, 25 * 1000);
 const server = app.listen(env_1.ENV.PORT, () => {
     console.log('====================================================');
     console.log(`🚀 DigitalSMM Backend running on port ${env_1.ENV.PORT}`);
@@ -147,6 +160,11 @@ server.headersTimeout = 66000;
 // Graceful shutdown
 process.on('SIGINT', () => {
     console.log('Gracefully stopping server...');
+    clearTimeout(orderSyncInitialTimer);
+    if (orderSyncInterval) {
+        clearInterval(orderSyncInterval);
+        orderSyncInterval = null;
+    }
     server.close(() => {
         process.exit(0);
     });

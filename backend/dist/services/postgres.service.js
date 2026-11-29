@@ -137,6 +137,13 @@ class PostgresService {
       ALTER TABLE orders ADD COLUMN IF NOT EXISTS is_refunded BOOLEAN DEFAULT FALSE;
       ALTER TABLE orders ADD COLUMN IF NOT EXISTS refund_amount NUMERIC(14, 4) DEFAULT 0;
 
+      UPDATE orders
+      SET provider = split_part(service_id, '_', 1)
+      WHERE service_id LIKE '%\_%' ESCAPE '\'
+        AND split_part(service_id, '_', 1) <> ''
+        AND (provider IS NULL OR provider = 'smmfollows')
+        AND split_part(service_id, '_', 1) <> 'smmfollows';
+
       CREATE TABLE IF NOT EXISTS transactions (
         id VARCHAR(64) PRIMARY KEY,
         user_id VARCHAR(64) REFERENCES users(id) ON DELETE CASCADE,
@@ -530,13 +537,18 @@ class PostgresService {
         };
     }
     mapOrderFromDb(row) {
+        const svcId = String(row.service_id || '');
+        const prefix = svcId.includes('_') ? svcId.split('_')[0].toLowerCase().trim() : '';
+        const resolvedProvider = prefix && prefix !== 'smmfollows' && (!row.provider || row.provider === 'smmfollows')
+            ? prefix
+            : row.provider || prefix || 'smmfollows';
         return {
             id: row.id,
             userId: row.user_id,
             username: row.username,
             serviceId: row.service_id,
             externalServiceId: parseInt(row.external_service_id || '0', 10),
-            provider: row.provider || 'smmfollows',
+            provider: resolvedProvider,
             externalOrderId: row.external_order_id || undefined,
             serviceName: row.service_name,
             category: row.category,

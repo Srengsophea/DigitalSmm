@@ -408,11 +408,53 @@ export class OrdersController {
   }
 
   /**
-   * Fetch live status from SMMFollows provider and update local DB
+   * Resolve the true upstream provider for an order (handles legacy PostgreSQL rows
+   * whose `provider` defaulted to 'smmfollows' even though `serviceId` is e.g. 'smmpwr_1842').
+   */
+  public static resolveOrderProvider(order: any): string {
+    const db = DatabaseService.getInstance();
+    const svcId = String(order.serviceId || '');
+
+    if (svcId.includes('_')) {
+      const prefix = svcId.split('_')[0].toLowerCase().trim();
+      if (prefix && db.getProviderById(prefix)) {
+        return prefix;
+      }
+    }
+
+    const catalogSvc = db.getServices().find((s) => s.id === svcId);
+    if (catalogSvc?.provider) {
+      return catalogSvc.provider;
+    }
+
+    if (order.provider && order.provider !== 'smmfollows') {
+      return order.provider;
+    }
+
+    // Legacy unprefixed order check by externalServiceId + serviceName across other providers
+    if (order.externalServiceId) {
+      const matchOther = db
+        .getServices()
+        .find(
+          (s) =>
+            s.externalId === Number(order.externalServiceId) &&
+            s.provider &&
+            s.provider !== 'smmfollows' &&
+            (!order.serviceName || s.name === order.serviceName)
+        );
+      if (matchOther?.provider) {
+        return matchOther.provider;
+      }
+    }
+
+    return order.provider || 'smmfollows';
+  }
+
+  /**
+   * Fetch live status from upstream provider and update local DB
    */
   public static async checkLiveStatus(req: AuthenticatedRequest, res: Response): Promise<void> {
     const db = DatabaseService.getInstance();
-    const smm = SMMFollowsService.getInstance();
     const id = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
 
     const order = db.getOrderById(id);
@@ -433,8 +475,26 @@ export class OrdersController {
     }
 
     try {
-      const pid = order.provider || 'smmfollows';
-      const statusRes = await ProviderService.getInstance().getOrderStatus(pid, order.externalOrderId);
+      let pid = OrdersController.resolveOrderProvider(order);
+      if (pid !== order.provider) {
+        await db.updateOrder(order.id, { provider: pid });
+      }
+
+      let statusRes = await ProviderService.getInstance().getOrderStatus(pid, order.externalOrderId);
+
+      // Recovery fallback if legacy order said 'smmfollows' but provider returned Incorrect order ID
+      if (statusRes.error && /incorrect order/i.test(String(statusRes.error)) && !String(order.serviceId || '').includes('_')) {
+        for (const prov of db.getProviders()) {
+          if (prov.id === pid || prov.status === 'disabled') continue;
+          const retry = await ProviderService.getInstance().getOrderStatus(prov.id, order.externalOrderId);
+          if (retry && !retry.error && retry.status) {
+            pid = prov.id;
+            statusRes = retry;
+            await db.updateOrder(order.id, { provider: pid });
+            break;
+          }
+        }
+      }
 
       if (statusRes.error) {
         res.status(400).json({ success: false, error: statusRes.error });
@@ -442,11 +502,13 @@ export class OrdersController {
       }
 
       const updated = await OrdersController.processOrderStatusUpdate(order, statusRes);
+      const freshUser = db.getUserById(order.userId);
 
       res.json({
         success: true,
         order: updated || order,
         providerStatus: statusRes,
+        newBalance: freshUser?.balance,
       });
     } catch (err: any) {
       res.status(500).json({ success: false, error: err.message || 'Failed to check status' });
@@ -475,7 +537,11 @@ export class OrdersController {
 
     const byProvider = new Map<string, any[]>();
     for (const ord of activeOrders) {
-      const pid = ord.provider || 'smmfollows';
+      const pid = OrdersController.resolveOrderProvider(ord);
+      if (pid !== ord.provider) {
+        ord.provider = pid;
+        db.updateOrder(ord.id, { provider: pid }).catch(() => {});
+      }
       const prov = db.getProviderById(pid);
       if (prov && prov.status === 'disabled') continue;
       if (!byProvider.has(pid)) byProvider.set(pid, []);
@@ -507,24 +573,66 @@ export class OrdersController {
           }
         }
 
-        // Single-order fallback for up to 5 recent orders if panel didn't return batch entries
-        for (const order of unmatched.slice(0, 5)) {
-          try {
-            const single = await providerService.getOrderStatus(pid, order.externalOrderId);
-            lastOrderSyncAt.set(order.id, Date.now());
-            if (single && !single.error && single.status) {
-              const updated = await OrdersController.processOrderStatusUpdate(order, single);
-              if (updated) updatedMap.set(order.id, updated);
-            }
-          } catch {
-            // Skip single fallback failure
-          }
+        // Single-order fallback in small parallel batches (up to 40 unmatched orders)
+        const toFallback = unmatched.slice(0, 40);
+        for (let i = 0; i < toFallback.length; i += 5) {
+          const batch = toFallback.slice(i, i + 5);
+          await Promise.allSettled(
+            batch.map(async (order) => {
+              try {
+                let targetPid = pid;
+                let single = await providerService.getOrderStatus(targetPid, order.externalOrderId);
+
+                // Auto-recover legacy unprefixed order if provider replied "Incorrect order ID"
+                if (single?.error && /incorrect order/i.test(String(single.error)) && !String(order.serviceId || '').includes('_')) {
+                  for (const prov of db.getProviders()) {
+                    if (prov.id === targetPid || prov.status === 'disabled') continue;
+                    const retry = await providerService.getOrderStatus(prov.id, order.externalOrderId);
+                    if (retry && !retry.error && retry.status) {
+                      targetPid = prov.id;
+                      single = retry;
+                      await db.updateOrder(order.id, { provider: targetPid });
+                      break;
+                    }
+                  }
+                }
+
+                lastOrderSyncAt.set(order.id, Date.now());
+                if (single && !single.error && single.status) {
+                  const updated = await OrdersController.processOrderStatusUpdate(order, single);
+                  if (updated) updatedMap.set(order.id, updated);
+                }
+              } catch {
+                // Skip single fallback failure
+              }
+            })
+          );
         }
       })
     );
 
     if (updatedMap.size === 0) return orders;
     return orders.map((o) => updatedMap.get(o.id) || o);
+  }
+
+  private static backgroundSyncRunning = false;
+
+  /**
+   * Background worker invoked periodically so orders update & auto-refund even when
+   * users do not have the Orders page open.
+   */
+  public static async syncAllActiveOrdersBackground(): Promise<void> {
+    if (OrdersController.backgroundSyncRunning) return;
+    OrdersController.backgroundSyncRunning = true;
+    try {
+      const db = DatabaseService.getInstance();
+      const orders = db.getOrders();
+      await OrdersController.syncActiveOrders(orders, true);
+    } catch (err: any) {
+      console.warn('Background order status sync error:', err.message);
+    } finally {
+      OrdersController.backgroundSyncRunning = false;
+    }
   }
 
   /**
@@ -582,38 +690,47 @@ export class OrdersController {
       }
 
       // 2. Partial refund if provider marked partial and order was not already refunded
-      if (mappedStatus === 'PARTIAL' && !isRefunded && statusRes.remains !== undefined) {
-        const remainsNum = parseInt(String(statusRes.remains), 10);
-        if (!isNaN(remainsNum) && remainsNum > 0 && freshOrder.quantity > 0 && remainsNum <= freshOrder.quantity) {
-          const proportional = (remainsNum / freshOrder.quantity) * (freshOrder.charge || 0);
-          const partialRefund = Number(Math.min(freshOrder.charge || 0, proportional).toFixed(4));
-          if (partialRefund > 0) {
-            const refRes = await db.adjustUserBalance(
+      if (mappedStatus === 'PARTIAL' && !isRefunded) {
+        const remainsNum = statusRes.remains !== undefined ? parseInt(String(statusRes.remains), 10) : NaN;
+        let partialRefund = 0;
+        let refundLabel = 'partial delivery';
+
+        if (!isNaN(remainsNum) && remainsNum > 0 && freshOrder.quantity > 0) {
+          const refundableRemains = Math.min(remainsNum, freshOrder.quantity);
+          const proportional = (refundableRemains / freshOrder.quantity) * (freshOrder.charge || 0);
+          partialRefund = Number(Math.min(freshOrder.charge || 0, proportional).toFixed(4));
+          refundLabel = `${refundableRemains} remains`;
+        } else if (statusRes.charge !== undefined && parseFloat(String(statusRes.charge)) === 0 && (freshOrder.charge || 0) > 0) {
+          partialRefund = freshOrder.charge;
+          refundLabel = '0 delivered';
+        }
+
+        if (partialRefund > 0) {
+          const refRes = await db.adjustUserBalance(
+            freshOrder.userId,
+            partialRefund,
+            'REFUND',
+            freshOrder.id,
+            `Partial refund for order #${freshOrder.id.slice(0, 8)} (${refundLabel})`
+          );
+          if (refRes.success) {
+            isRefunded = true;
+            refundAmount = partialRefund;
+            await db.logAudit(
+              'ORDER_PARTIAL_REFUND',
+              `Order #${freshOrder.id.slice(0, 8)} was partial (${refundLabel}). Auto-refunded $${partialRefund} to ${freshOrder.username || freshOrder.userId}`,
+              '127.0.0.1',
               freshOrder.userId,
-              partialRefund,
-              'REFUND',
-              freshOrder.id,
-              `Partial refund for order #${freshOrder.id.slice(0, 8)} (${remainsNum} remains)`
+              freshOrder.username
             );
-            if (refRes.success) {
-              isRefunded = true;
-              refundAmount = partialRefund;
-              await db.logAudit(
-                'ORDER_PARTIAL_REFUND',
-                `Order #${freshOrder.id.slice(0, 8)} was partial (${remainsNum} remains). Auto-refunded $${partialRefund} to ${freshOrder.username || freshOrder.userId}`,
-                '127.0.0.1',
-                freshOrder.userId,
-                freshOrder.username
-              );
-              TelegramService.getInstance().notifyOrderErrorRefund({
-                orderId: freshOrder.id,
-                username: freshOrder.username,
-                provider: freshOrder.provider || 'smmfollows',
-                status: 'PARTIAL',
-                refundAmount: partialRefund,
-                serviceName: freshOrder.serviceName,
-              });
-            }
+            TelegramService.getInstance().notifyOrderErrorRefund({
+              orderId: freshOrder.id,
+              username: freshOrder.username,
+              provider: freshOrder.provider || 'smmfollows',
+              status: 'PARTIAL',
+              refundAmount: partialRefund,
+              serviceName: freshOrder.serviceName,
+            });
           }
         }
       }
@@ -636,12 +753,20 @@ export class OrdersController {
   public static mapProviderStatus(rawStatus?: string): OrderStatus {
     if (!rawStatus) return 'PROCESSING';
     const s = rawStatus.toLowerCase().replace(/[-_]/g, ' ').trim();
-    if (s.includes('complete') || s.includes('finish') || s === 'done') return 'COMPLETED';
-    if (s.includes('in progress') || s === 'progress') return 'IN_PROGRESS';
+    if (s.includes('complete') || s.includes('compleat') || s.includes('finish') || s === 'done' || s === 'success') return 'COMPLETED';
+    if (s.includes('in progress') || s.includes('inprogress') || s === 'progress') return 'IN_PROGRESS';
     if (s.includes('processing')) return 'PROCESSING';
     if (s.includes('pending') || s.includes('awaiting') || s.includes('waiting') || s.includes('queue')) return 'PENDING';
     if (s.includes('partial')) return 'PARTIAL';
-    if (s.includes('cancel') || s.includes('refund') || s.includes('fail') || s.includes('error') || s.includes('reject')) {
+    if (
+      s.includes('cancel') ||
+      s.includes('refund') ||
+      s.includes('fail') ||
+      s.includes('error') ||
+      s.includes('reject') ||
+      s.includes('stop') ||
+      s.includes('abort')
+    ) {
       return 'CANCELED';
     }
     return 'PROCESSING';
@@ -677,7 +802,7 @@ export class OrdersController {
     }
 
     try {
-      const pid = order.provider || 'smmfollows';
+      const pid = OrdersController.resolveOrderProvider(order);
       const refillResult = await ProviderService.getInstance().refillOrder(pid, order.externalOrderId);
 
       if (refillResult.error) {
@@ -732,28 +857,57 @@ export class OrdersController {
     }
 
     try {
-      const pid = order.provider || 'smmfollows';
+      const pid = OrdersController.resolveOrderProvider(order);
       const cancelResult = await ProviderService.getInstance().cancelOrders(pid, [order.externalOrderId]);
 
-      if (Array.isArray(cancelResult) && cancelResult.length > 0) {
-        const item = cancelResult[0];
-        if (item.cancel && item.cancel.error) {
-          res.status(400).json({ success: false, error: item.cancel.error });
+      if (cancelResult && typeof cancelResult === 'object') {
+        if (cancelResult.error) {
+          res.status(400).json({ success: false, error: cancelResult.error });
+          return;
+        }
+        if (Array.isArray(cancelResult) && cancelResult.length > 0) {
+          const item = cancelResult[0];
+          if (item?.cancel?.error) {
+            res.status(400).json({ success: false, error: item.cancel.error });
+            return;
+          }
+        }
+        const keyed = cancelResult[String(order.externalOrderId)];
+        if (keyed?.error || keyed?.cancel?.error) {
+          res.status(400).json({ success: false, error: keyed.error || keyed.cancel.error });
           return;
         }
       }
 
       await db.logAudit(
         'ORDER_CANCEL_REQUEST',
-        `Cancellation requested for order #${order.id.slice(0, 8)}`,
+        `Cancellation requested for order #${order.id.slice(0, 8)} on ${pid}`,
         req.ip || '127.0.0.1',
         req.user.id,
         req.user.username
       );
 
+      // Immediately query live status so if the provider cancels immediately, the user is refunded right away
+      let latestOrder = order;
+      try {
+        const statusRes = await ProviderService.getInstance().getOrderStatus(pid, order.externalOrderId);
+        if (statusRes && !statusRes.error && statusRes.status) {
+          const synced = await OrdersController.processOrderStatusUpdate(order, statusRes);
+          if (synced) latestOrder = synced;
+        }
+      } catch {
+        // Provider may cancel asynchronously over the next minute; background sync will catch it
+      }
+
+      const freshUser = db.getUserById(order.userId);
       res.json({
         success: true,
-        message: 'Cancellation requested successfully from provider!',
+        message:
+          latestOrder.status === 'CANCELED'
+            ? 'Order canceled and refunded to your wallet!'
+            : 'Cancellation requested from provider! Balance will auto-refund once provider confirms.',
+        order: latestOrder,
+        newBalance: freshUser?.balance,
       });
     } catch (err: any) {
       res.status(500).json({ success: false, error: err.message || 'Failed to request cancellation' });
