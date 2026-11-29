@@ -366,10 +366,13 @@ export class DatabaseService {
       this.data.providers = {};
     }
 
-    const smmfollowsKey = this.getSettingValue('smmfollows_api_key') || ENV.SMMFOLLOWS_API_KEY;
-    const smmfollowsUrl = this.getSettingValue('smmfollows_api_url') || ENV.SMMFOLLOWS_API_URL;
+    const providersInitialized = this.getSettingValue('providers_initialized') === 'true';
+    const hasAnyProviders = Object.keys(this.data.providers).length > 0;
 
-    if (!this.data.providers['smmfollows']) {
+    if (!providersInitialized && !hasAnyProviders) {
+      const smmfollowsKey = this.getSettingValue('smmfollows_api_key') || ENV.SMMFOLLOWS_API_KEY;
+      const smmfollowsUrl = this.getSettingValue('smmfollows_api_url') || ENV.SMMFOLLOWS_API_URL;
+
       this.data.providers['smmfollows'] = {
         id: 'smmfollows',
         name: 'SMMFollows',
@@ -380,9 +383,7 @@ export class DatabaseService {
         createdAt: new Date().toISOString(),
         updatedAt: new Date().toISOString(),
       };
-    }
 
-    if (!this.data.providers['smmpwr']) {
       this.data.providers['smmpwr'] = {
         id: 'smmpwr',
         name: 'SMMPWR',
@@ -391,6 +392,15 @@ export class DatabaseService {
         status: 'active',
         isDefault: false,
         createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+      };
+    }
+
+    if (!providersInitialized) {
+      this.data.settings['providers_initialized'] = {
+        key: 'providers_initialized',
+        value: 'true',
+        isEncrypted: false,
         updatedAt: new Date().toISOString(),
       };
     }
@@ -526,10 +536,10 @@ export class DatabaseService {
     return provider;
   }
 
-  public async deleteProvider(id: string): Promise<boolean> {
-    if (!this.data.providers) return false;
+  public async deleteProvider(id: string): Promise<{ deleted: boolean; deletedServicesCount: number }> {
+    if (!this.data.providers) return { deleted: false, deletedServicesCount: 0 };
     const cleanId = id.toLowerCase().trim();
-    if (!this.data.providers[cleanId]) return false;
+    if (!this.data.providers[cleanId]) return { deleted: false, deletedServicesCount: 0 };
 
     // Do not allow deleting the last remaining provider
     if (Object.keys(this.data.providers).length <= 1) {
@@ -537,8 +547,23 @@ export class DatabaseService {
     }
 
     delete this.data.providers[cleanId];
+
+    // Cascade-remove all services belonging to this provider so removed providers never stay in catalog
+    if (!this.data.services) this.data.services = [];
+    const beforeServices = this.data.services.length;
+    this.data.services = this.data.services.filter(
+      (s) => (s.provider || 'smmfollows').toLowerCase() !== cleanId
+    );
+    const deletedServicesCount = beforeServices - this.data.services.length;
+    this.inMemoryServices = [...this.data.services];
+
+    await this.setSetting('providers_initialized', 'true', false);
+    if (deletedServicesCount > 0 || this.data.services.length === 0) {
+      await this.setSetting('catalog_initialized', 'true', false);
+    }
+
     await this.persist();
-    return true;
+    return { deleted: true, deletedServicesCount };
   }
 
   // ================= USERS =================
@@ -678,8 +703,18 @@ export class DatabaseService {
       return [...this.inMemoryServices];
     }
 
+    if (forceRefresh) {
+      await this.syncAllActiveProviders();
+      return [...this.inMemoryServices];
+    }
+
+    const catalogInitialized = this.getSettingValue('catalog_initialized') === 'true';
+    if (catalogInitialized) {
+      this.inMemoryServices = [...(this.data.services || [])];
+      return [...this.inMemoryServices];
+    }
+
     const isCacheValid =
-      !forceRefresh &&
       this.inMemoryServices.length > 0 &&
       Date.now() - this.lastServiceFetchTime < DatabaseService.CACHE_TTL_MS;
 
@@ -699,14 +734,21 @@ export class DatabaseService {
           return [...this.inMemoryServices];
         }
 
-        const smm = SMMFollowsService.getInstance();
-        const rawServices = await smm.getServices();
+        // Only auto-seed from the first active default provider if catalog was never initialized
+        const activeProviders = this.getProviders().filter((p) => p.status !== 'disabled');
+        const defaultProv = activeProviders.find((p) => p.isDefault) || activeProviders[0];
+        if (!defaultProv) {
+          return [];
+        }
+
+        const rawServices = await ProviderService.getInstance().getServices(defaultProv.id);
         if (Array.isArray(rawServices) && rawServices.length > 0) {
-          this.data.services = this.transformRawServices(rawServices, 'smmfollows');
+          this.data.services = this.transformRawServices(rawServices, defaultProv.id);
           this.inMemoryServices = [...this.data.services];
           this.lastServiceFetchTime = Date.now();
+          await this.setSetting('catalog_initialized', 'true', false);
           await this.persist();
-          console.log(`✅ Loaded ${this.inMemoryServices.length} live services into database`);
+          console.log(`✅ Loaded ${this.inMemoryServices.length} live services from ${defaultProv.name}`);
         }
         return [...this.inMemoryServices];
       } catch (err: any) {
@@ -725,6 +767,83 @@ export class DatabaseService {
     })();
 
     return this.serviceFetchPromise;
+  }
+
+  /**
+   * Synchronizes existing imported services against all active providers (does not re-add deleted providers/services).
+   */
+  public async syncAllActiveProviders(): Promise<{
+    updatedCount: number;
+    totalServices: number;
+    syncedProviders: string[];
+  }> {
+    if (!this.data.services) this.data.services = [];
+    const activeProviders = this.getProviders().filter((p) => p.status !== 'disabled');
+    const providerService = ProviderService.getInstance();
+    const defaultMarkup = Number(this.getSettingValue('default_markup_percent') || '30');
+
+    let updatedCount = 0;
+    const syncedProviders: string[] = [];
+
+    for (const prov of activeProviders) {
+      const provServices = this.data.services.filter(
+        (s) => (s.provider || '').toLowerCase() === prov.id.toLowerCase()
+      );
+      if (provServices.length === 0) continue;
+
+      try {
+        const rawList = await providerService.getServices(prov.id);
+        if (!Array.isArray(rawList) || rawList.length === 0) continue;
+
+        const rawMap = new Map<number, any>();
+        for (const r of rawList) {
+          const ext = Number(r.service);
+          if (!isNaN(ext)) rawMap.set(ext, r);
+        }
+
+        for (let i = 0; i < this.data.services.length; i++) {
+          const svc = this.data.services[i];
+          if ((svc.provider || '').toLowerCase() !== prov.id.toLowerCase()) continue;
+          const raw = rawMap.get(svc.externalId);
+          if (!raw) continue;
+
+          const newOriginalRate = parseFloat(raw.rate || String(svc.originalRate));
+          const markupPct = typeof svc.markupPercent === 'number' ? svc.markupPercent : defaultMarkup;
+          const newCustomRate = Number((newOriginalRate * (1 + markupPct / 100)).toFixed(4));
+
+          this.data.services[i] = {
+            ...svc,
+            name: raw.name || svc.name,
+            category: raw.category || svc.category,
+            originalRate: newOriginalRate,
+            customRate: svc.customRate < newOriginalRate ? newCustomRate : svc.customRate,
+            min: parseInt(String(raw.min || svc.min), 10),
+            max: parseInt(String(raw.max || svc.max), 10),
+            dripfeed: Boolean(raw.dripfeed),
+            refill: this.detectRefill(raw),
+            cancel: this.detectCancel(raw),
+            description: raw.desc || raw.description || raw.details || raw.info || svc.description || '',
+            updatedAt: new Date().toISOString(),
+          };
+          updatedCount++;
+        }
+
+        syncedProviders.push(prov.name);
+      } catch (err: any) {
+        console.warn(`Sync warning for provider ${prov.id}:`, err?.message || err);
+      }
+    }
+
+    this.inMemoryServices = [...this.data.services];
+    this.lastServiceFetchTime = Date.now();
+    await this.setSetting('catalog_initialized', 'true', false);
+    await this.persist();
+
+    return {
+      updatedCount,
+      totalServices: this.data.services.length,
+      syncedProviders,
+    };
   }
 
   /**
@@ -971,6 +1090,7 @@ export class DatabaseService {
 
     this.inMemoryServices = [...this.data.services];
     this.lastServiceFetchTime = Date.now();
+    await this.setSetting('catalog_initialized', 'true', false);
     await this.persist();
 
     return {
@@ -990,6 +1110,7 @@ export class DatabaseService {
     );
     this.inMemoryServices = [...this.data.services];
     if (this.data.services.length !== initialLen) {
+      await this.setSetting('catalog_initialized', 'true', false);
       await this.persist();
       return true;
     }
@@ -1007,6 +1128,7 @@ export class DatabaseService {
     const deletedCount = initialLen - this.data.services.length;
     this.inMemoryServices = [...this.data.services];
     if (deletedCount > 0) {
+      await this.setSetting('catalog_initialized', 'true', false);
       await this.persist();
     }
     return deletedCount;
@@ -1055,6 +1177,7 @@ export class DatabaseService {
     this.inMemoryServices = [...this.data.services];
 
     if (deletedCount > 0) {
+      await this.setSetting('catalog_initialized', 'true', false);
       await this.persist();
     }
     return deletedCount;

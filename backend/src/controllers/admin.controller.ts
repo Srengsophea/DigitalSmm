@@ -74,11 +74,10 @@ export class AdminController {
         .toFixed(3)
     );
 
-    const primaryProvider = providersWithBalance.find((p) => p.id === 'smmpwr') ||
-      providersWithBalance.find((p) => p.id === 'smmfollows') ||
+    const primaryProvider = providersWithBalance.find((p) => p.isDefault) ||
       providersWithBalance[0] || {
-        id: 'smmfollows',
-        name: 'SMMFollows',
+        id: 'none',
+        name: 'No Provider',
         status: 'DISCONNECTED',
         balance: '0.00',
         currency: 'USD',
@@ -695,20 +694,27 @@ export class AdminController {
     const id = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
 
     try {
-      const ok = await db.deleteProvider(id);
-      if (!ok) {
+      const { deleted, deletedServicesCount } = await db.deleteProvider(id);
+      if (!deleted) {
         res.status(404).json({ success: false, error: 'Provider not found' });
         return;
       }
       cachedProviderBalances = null;
       await db.logAudit(
         'PROVIDER_DELETED',
-        `Admin ${req.user?.username} deleted provider "${id}"`,
+        `Admin ${req.user?.username} deleted provider "${id}" (${deletedServicesCount} services removed)`,
         req.ip || '127.0.0.1',
         req.user?.id,
         req.user?.username
       );
-      res.json({ success: true, message: `Provider deleted successfully` });
+      res.json({
+        success: true,
+        message:
+          deletedServicesCount > 0
+            ? `Provider "${id}" and its ${deletedServicesCount} catalog services removed`
+            : `Provider "${id}" deleted successfully`,
+        deletedServicesCount,
+      });
     } catch (err: any) {
       res.status(400).json({ success: false, error: err.message });
     }

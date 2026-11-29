@@ -12,7 +12,6 @@ const bcryptjs_1 = __importDefault(require("bcryptjs"));
 const env_1 = require("../config/env");
 const privacy_1 = require("../utils/privacy");
 const encryption_service_1 = require("./encryption.service");
-const smmfollows_service_1 = require("./smmfollows.service");
 const provider_service_1 = require("./provider.service");
 const postgres_service_1 = require("./postgres.service");
 /**
@@ -327,9 +326,11 @@ class DatabaseService {
         if (!this.data.providers) {
             this.data.providers = {};
         }
-        const smmfollowsKey = this.getSettingValue('smmfollows_api_key') || env_1.ENV.SMMFOLLOWS_API_KEY;
-        const smmfollowsUrl = this.getSettingValue('smmfollows_api_url') || env_1.ENV.SMMFOLLOWS_API_URL;
-        if (!this.data.providers['smmfollows']) {
+        const providersInitialized = this.getSettingValue('providers_initialized') === 'true';
+        const hasAnyProviders = Object.keys(this.data.providers).length > 0;
+        if (!providersInitialized && !hasAnyProviders) {
+            const smmfollowsKey = this.getSettingValue('smmfollows_api_key') || env_1.ENV.SMMFOLLOWS_API_KEY;
+            const smmfollowsUrl = this.getSettingValue('smmfollows_api_url') || env_1.ENV.SMMFOLLOWS_API_URL;
             this.data.providers['smmfollows'] = {
                 id: 'smmfollows',
                 name: 'SMMFollows',
@@ -340,8 +341,6 @@ class DatabaseService {
                 createdAt: new Date().toISOString(),
                 updatedAt: new Date().toISOString(),
             };
-        }
-        if (!this.data.providers['smmpwr']) {
             this.data.providers['smmpwr'] = {
                 id: 'smmpwr',
                 name: 'SMMPWR',
@@ -350,6 +349,14 @@ class DatabaseService {
                 status: 'active',
                 isDefault: false,
                 createdAt: new Date().toISOString(),
+                updatedAt: new Date().toISOString(),
+            };
+        }
+        if (!providersInitialized) {
+            this.data.settings['providers_initialized'] = {
+                key: 'providers_initialized',
+                value: 'true',
+                isEncrypted: false,
                 updatedAt: new Date().toISOString(),
             };
         }
@@ -472,17 +479,28 @@ class DatabaseService {
     }
     async deleteProvider(id) {
         if (!this.data.providers)
-            return false;
+            return { deleted: false, deletedServicesCount: 0 };
         const cleanId = id.toLowerCase().trim();
         if (!this.data.providers[cleanId])
-            return false;
+            return { deleted: false, deletedServicesCount: 0 };
         // Do not allow deleting the last remaining provider
         if (Object.keys(this.data.providers).length <= 1) {
             throw new Error('Cannot delete the last remaining provider');
         }
         delete this.data.providers[cleanId];
+        // Cascade-remove all services belonging to this provider so removed providers never stay in catalog
+        if (!this.data.services)
+            this.data.services = [];
+        const beforeServices = this.data.services.length;
+        this.data.services = this.data.services.filter((s) => (s.provider || 'smmfollows').toLowerCase() !== cleanId);
+        const deletedServicesCount = beforeServices - this.data.services.length;
+        this.inMemoryServices = [...this.data.services];
+        await this.setSetting('providers_initialized', 'true', false);
+        if (deletedServicesCount > 0 || this.data.services.length === 0) {
+            await this.setSetting('catalog_initialized', 'true', false);
+        }
         await this.persist();
-        return true;
+        return { deleted: true, deletedServicesCount };
     }
     // ================= USERS =================
     getUsers() {
@@ -601,8 +619,16 @@ class DatabaseService {
             this.inMemoryServices = [...this.data.services];
             return [...this.inMemoryServices];
         }
-        const isCacheValid = !forceRefresh &&
-            this.inMemoryServices.length > 0 &&
+        if (forceRefresh) {
+            await this.syncAllActiveProviders();
+            return [...this.inMemoryServices];
+        }
+        const catalogInitialized = this.getSettingValue('catalog_initialized') === 'true';
+        if (catalogInitialized) {
+            this.inMemoryServices = [...(this.data.services || [])];
+            return [...this.inMemoryServices];
+        }
+        const isCacheValid = this.inMemoryServices.length > 0 &&
             Date.now() - this.lastServiceFetchTime < DatabaseService.CACHE_TTL_MS;
         if (isCacheValid) {
             return [...this.inMemoryServices];
@@ -617,14 +643,20 @@ class DatabaseService {
                     this.lastServiceFetchTime = Date.now();
                     return [...this.inMemoryServices];
                 }
-                const smm = smmfollows_service_1.SMMFollowsService.getInstance();
-                const rawServices = await smm.getServices();
+                // Only auto-seed from the first active default provider if catalog was never initialized
+                const activeProviders = this.getProviders().filter((p) => p.status !== 'disabled');
+                const defaultProv = activeProviders.find((p) => p.isDefault) || activeProviders[0];
+                if (!defaultProv) {
+                    return [];
+                }
+                const rawServices = await provider_service_1.ProviderService.getInstance().getServices(defaultProv.id);
                 if (Array.isArray(rawServices) && rawServices.length > 0) {
-                    this.data.services = this.transformRawServices(rawServices, 'smmfollows');
+                    this.data.services = this.transformRawServices(rawServices, defaultProv.id);
                     this.inMemoryServices = [...this.data.services];
                     this.lastServiceFetchTime = Date.now();
+                    await this.setSetting('catalog_initialized', 'true', false);
                     await this.persist();
-                    console.log(`✅ Loaded ${this.inMemoryServices.length} live services into database`);
+                    console.log(`✅ Loaded ${this.inMemoryServices.length} live services from ${defaultProv.name}`);
                 }
                 return [...this.inMemoryServices];
             }
@@ -644,6 +676,73 @@ class DatabaseService {
             }
         })();
         return this.serviceFetchPromise;
+    }
+    /**
+     * Synchronizes existing imported services against all active providers (does not re-add deleted providers/services).
+     */
+    async syncAllActiveProviders() {
+        if (!this.data.services)
+            this.data.services = [];
+        const activeProviders = this.getProviders().filter((p) => p.status !== 'disabled');
+        const providerService = provider_service_1.ProviderService.getInstance();
+        const defaultMarkup = Number(this.getSettingValue('default_markup_percent') || '30');
+        let updatedCount = 0;
+        const syncedProviders = [];
+        for (const prov of activeProviders) {
+            const provServices = this.data.services.filter((s) => (s.provider || '').toLowerCase() === prov.id.toLowerCase());
+            if (provServices.length === 0)
+                continue;
+            try {
+                const rawList = await providerService.getServices(prov.id);
+                if (!Array.isArray(rawList) || rawList.length === 0)
+                    continue;
+                const rawMap = new Map();
+                for (const r of rawList) {
+                    const ext = Number(r.service);
+                    if (!isNaN(ext))
+                        rawMap.set(ext, r);
+                }
+                for (let i = 0; i < this.data.services.length; i++) {
+                    const svc = this.data.services[i];
+                    if ((svc.provider || '').toLowerCase() !== prov.id.toLowerCase())
+                        continue;
+                    const raw = rawMap.get(svc.externalId);
+                    if (!raw)
+                        continue;
+                    const newOriginalRate = parseFloat(raw.rate || String(svc.originalRate));
+                    const markupPct = typeof svc.markupPercent === 'number' ? svc.markupPercent : defaultMarkup;
+                    const newCustomRate = Number((newOriginalRate * (1 + markupPct / 100)).toFixed(4));
+                    this.data.services[i] = {
+                        ...svc,
+                        name: raw.name || svc.name,
+                        category: raw.category || svc.category,
+                        originalRate: newOriginalRate,
+                        customRate: svc.customRate < newOriginalRate ? newCustomRate : svc.customRate,
+                        min: parseInt(String(raw.min || svc.min), 10),
+                        max: parseInt(String(raw.max || svc.max), 10),
+                        dripfeed: Boolean(raw.dripfeed),
+                        refill: this.detectRefill(raw),
+                        cancel: this.detectCancel(raw),
+                        description: raw.desc || raw.description || raw.details || raw.info || svc.description || '',
+                        updatedAt: new Date().toISOString(),
+                    };
+                    updatedCount++;
+                }
+                syncedProviders.push(prov.name);
+            }
+            catch (err) {
+                console.warn(`Sync warning for provider ${prov.id}:`, err?.message || err);
+            }
+        }
+        this.inMemoryServices = [...this.data.services];
+        this.lastServiceFetchTime = Date.now();
+        await this.setSetting('catalog_initialized', 'true', false);
+        await this.persist();
+        return {
+            updatedCount,
+            totalServices: this.data.services.length,
+            syncedProviders,
+        };
     }
     /**
      * Synchronous getter for in-memory services
@@ -856,6 +955,7 @@ class DatabaseService {
         }
         this.inMemoryServices = [...this.data.services];
         this.lastServiceFetchTime = Date.now();
+        await this.setSetting('catalog_initialized', 'true', false);
         await this.persist();
         return {
             importedCount,
@@ -872,6 +972,7 @@ class DatabaseService {
         this.data.services = this.data.services.filter((s) => s.id !== id && (!isNaN(numId) ? s.externalId !== numId : true) && !s.id.endsWith(`_${id}`));
         this.inMemoryServices = [...this.data.services];
         if (this.data.services.length !== initialLen) {
+            await this.setSetting('catalog_initialized', 'true', false);
             await this.persist();
             return true;
         }
@@ -887,6 +988,7 @@ class DatabaseService {
         const deletedCount = initialLen - this.data.services.length;
         this.inMemoryServices = [...this.data.services];
         if (deletedCount > 0) {
+            await this.setSetting('catalog_initialized', 'true', false);
             await this.persist();
         }
         return deletedCount;
@@ -931,6 +1033,7 @@ class DatabaseService {
         const deletedCount = initialLen - this.data.services.length;
         this.inMemoryServices = [...this.data.services];
         if (deletedCount > 0) {
+            await this.setSetting('catalog_initialized', 'true', false);
             await this.persist();
         }
         return deletedCount;

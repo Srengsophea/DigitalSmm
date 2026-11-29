@@ -134,7 +134,7 @@ class ServicesController {
         }
     }
     /**
-     * Force sync/refresh services directly from SMMFollows API
+     * Force sync/refresh existing imported services across all active providers
      */
     static async syncServices(req, res) {
         if (isSyncing) {
@@ -150,12 +150,15 @@ class ServicesController {
             if (markupPercent !== undefined && !isNaN(markupPercent)) {
                 await db.setSetting('default_markup_percent', markupPercent.toString(), false);
             }
-            const freshServices = await db.getServicesAsync(true); // Force live reload from SMMFollows
-            await db.logAudit('SERVICES_SYNCED', `Synchronized ${freshServices.length} live services directly from SMMFollows provider`, req.ip || '127.0.0.1', req.user?.id, req.user?.username);
+            const syncResult = await db.syncAllActiveProviders();
+            await db.logAudit('SERVICES_SYNCED', `Synchronized ${syncResult.updatedCount} services across active providers (${syncResult.syncedProviders.join(', ') || 'none'})`, req.ip || '127.0.0.1', req.user?.id, req.user?.username);
             res.json({
                 success: true,
-                message: `Successfully synchronized ${freshServices.length} services from SMMFollows`,
-                totalServices: freshServices.length,
+                message: syncResult.syncedProviders.length > 0
+                    ? `Synced ${syncResult.updatedCount} services across ${syncResult.syncedProviders.join(', ')}`
+                    : 'No active provider services found to sync',
+                totalServices: syncResult.totalServices,
+                updatedCount: syncResult.updatedCount,
             });
         }
         catch (err) {

@@ -516,13 +516,13 @@ export const AdminDashboard: React.FC = () => {
     }
   };
 
-  // Resync from SMMFollows API
+  // Resync existing catalog rates & specs across active providers
   const handleForceSync = async () => {
     setIsSyncing(true);
     try {
       const res = await api.services.syncFromProvider();
       if (res?.success) {
-        showToast(res.message || 'Catalog synced from SMMFollows!', 'success');
+        showToast(res.message || 'Catalog synced across active providers!', 'success');
         await fetchServices();
         await fetchStatsAndMeta();
       }
@@ -674,6 +674,21 @@ export const AdminDashboard: React.FC = () => {
     });
     return map;
   }, [services]);
+
+  // Include both configured providers AND any orphan provider IDs still present in services
+  const allProviderOptions = useMemo(() => {
+    const byId = new Map<string, { id: string; name: string }>();
+    providersList.forEach((pr) => {
+      const id = String(pr.id || '').toLowerCase();
+      if (id) byId.set(id, { id, name: pr.name || id.toUpperCase() });
+    });
+    providerCounts.forEach((_cnt, pid) => {
+      if (!byId.has(pid)) {
+        byId.set(pid, { id: pid, name: `${pid.toUpperCase()} (Removed)` });
+      }
+    });
+    return Array.from(byId.values());
+  }, [providersList, providerCounts]);
 
   const handleDeleteMatchingFilterBar = async () => {
     if (!hasActiveServiceFilter || filteredServices.length === 0) return;
@@ -829,14 +844,22 @@ export const AdminDashboard: React.FC = () => {
     }
   };
 
-  // Delete Provider
+  // Delete Provider (also removes all services imported from this provider)
   const handleDeleteProvider = async (provId: string) => {
-    if (!window.confirm(`Are you sure you want to remove provider "${provId}"?`)) return;
+    const count = providerCounts.get(provId.toLowerCase()) || 0;
+    const msg =
+      count > 0
+        ? `Are you sure you want to remove provider "${provId}" and all ${count.toLocaleString()} services imported from it?`
+        : `Are you sure you want to remove provider "${provId}"?`;
+    if (!window.confirm(msg)) return;
     try {
       const res = await api.admin.deleteProvider(provId);
       if (res?.success) {
         showToast(res.message || 'Provider removed', 'success');
-        await fetchStatsAndMeta();
+        if (filterProvider.toLowerCase() === provId.toLowerCase()) {
+          setFilterProvider('All');
+        }
+        await Promise.all([fetchStatsAndMeta(), fetchServices()]);
       }
     } catch (err: any) {
       showToast(err.message || 'Failed to delete provider', 'error');
@@ -1121,7 +1144,7 @@ export const AdminDashboard: React.FC = () => {
             disabled={isSyncing}
           >
             <Zap size={15} className={isSyncing ? 'spin' : ''} />
-            {isSyncing ? 'Syncing...' : 'Sync SMMFollows'}
+            {isSyncing ? 'Syncing...' : 'Sync Providers'}
           </button>
         </div>
       </div>
@@ -1428,7 +1451,7 @@ export const AdminDashboard: React.FC = () => {
                 type="button"
                 className="btn-admin-secondary btn-admin-sm"
                 onClick={() => {
-                  const defaultProv = providersList[0]?.id || 'smmfollows';
+                  const defaultProv = allProviderOptions[0]?.id || 'All';
                   setRemoveMode('provider');
                   setRemoveProvider(defaultProv);
                   setRemoveCategory('All');
@@ -1523,10 +1546,10 @@ export const AdminDashboard: React.FC = () => {
                 className="admin-select"
                 value={filterProvider}
                 onChange={(e) => setFilterProvider(e.target.value)}
-                style={{ maxWidth: 170, fontWeight: 700 }}
+                style={{ maxWidth: 190, fontWeight: 700 }}
               >
                 <option value="All">All Providers</option>
-                {providersList.map((pr) => (
+                {allProviderOptions.map((pr) => (
                   <option key={pr.id} value={pr.id}>
                     {pr.name} ({pr.id.toUpperCase()})
                   </option>
@@ -3326,7 +3349,7 @@ export const AdminDashboard: React.FC = () => {
                       onClick={() => {
                         setRemoveMode(tab.id as any);
                         if (tab.id === 'provider' && removeProvider === 'All') {
-                          setRemoveProvider(providersList[0]?.id || 'smmfollows');
+                          setRemoveProvider(allProviderOptions[0]?.id || 'All');
                         }
                       }}
                       style={{
@@ -3374,7 +3397,7 @@ export const AdminDashboard: React.FC = () => {
                   {removeMode !== 'provider' && (
                     <option value="All">All Providers ({services.length.toLocaleString()} services)</option>
                   )}
-                  {providersList.map((pr) => {
+                  {allProviderOptions.map((pr) => {
                     const cnt = providerCounts.get(pr.id.toLowerCase()) || 0;
                     return (
                       <option key={pr.id} value={pr.id}>

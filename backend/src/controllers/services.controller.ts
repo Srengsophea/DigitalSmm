@@ -148,7 +148,7 @@ export class ServicesController {
   }
 
   /**
-   * Force sync/refresh services directly from SMMFollows API
+   * Force sync/refresh existing imported services across all active providers
    */
   public static async syncServices(req: AuthenticatedRequest, res: Response): Promise<void> {
     if (isSyncing) {
@@ -167,11 +167,11 @@ export class ServicesController {
         await db.setSetting('default_markup_percent', markupPercent.toString(), false);
       }
 
-      const freshServices = await db.getServicesAsync(true); // Force live reload from SMMFollows
+      const syncResult = await db.syncAllActiveProviders();
 
       await db.logAudit(
         'SERVICES_SYNCED',
-        `Synchronized ${freshServices.length} live services directly from SMMFollows provider`,
+        `Synchronized ${syncResult.updatedCount} services across active providers (${syncResult.syncedProviders.join(', ') || 'none'})`,
         req.ip || '127.0.0.1',
         req.user?.id,
         req.user?.username
@@ -179,8 +179,12 @@ export class ServicesController {
 
       res.json({
         success: true,
-        message: `Successfully synchronized ${freshServices.length} services from SMMFollows`,
-        totalServices: freshServices.length,
+        message:
+          syncResult.syncedProviders.length > 0
+            ? `Synced ${syncResult.updatedCount} services across ${syncResult.syncedProviders.join(', ')}`
+            : 'No active provider services found to sync',
+        totalServices: syncResult.totalServices,
+        updatedCount: syncResult.updatedCount,
       });
     } catch (err: any) {
       res.status(500).json({ success: false, error: sanitizeUpstreamError(err.message, 'Failed to sync services') });
