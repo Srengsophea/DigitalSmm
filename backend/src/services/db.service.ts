@@ -43,6 +43,9 @@ export function toSafeUser(user: User, totalSpent?: number, totalOrders?: number
   }
   return {
     ...safe,
+    favoriteServices: (user.favoriteServices || []).map((fid) =>
+      user.role === 'ADMIN' ? fid : toPublicServiceId(fid)
+    ),
     totalSpent: spent,
     totalOrders: ordersCount,
   };

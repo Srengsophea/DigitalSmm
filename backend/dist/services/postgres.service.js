@@ -205,6 +205,7 @@ class PostgresService {
 
       ALTER TABLE users ADD COLUMN IF NOT EXISTS email_hash VARCHAR(64);
       ALTER TABLE users ADD COLUMN IF NOT EXISTS api_key_hash VARCHAR(64);
+      ALTER TABLE users ADD COLUMN IF NOT EXISTS favorite_services TEXT DEFAULT '[]';
       ALTER TABLE users ALTER COLUMN email TYPE TEXT;
       ALTER TABLE users ALTER COLUMN api_key TYPE TEXT;
       ALTER TABLE users ALTER COLUMN two_factor_secret TYPE TEXT;
@@ -341,6 +342,7 @@ class PostgresService {
             avatar: 'avatar',
             customAvatar: 'custom_avatar',
             googlePicture: 'google_picture',
+            favoriteServices: 'favorite_services',
         };
         const setClauses = [];
         const values = [];
@@ -364,6 +366,10 @@ class PostgresService {
                 else if (key === 'twoFactorSecret') {
                     setClauses.push(`${colName} = $${paramIndex++}`);
                     values.push(val ? (0, privacy_1.encryptField)(String(val)) : null);
+                }
+                else if (key === 'favoriteServices') {
+                    setClauses.push(`${colName} = $${paramIndex++}`);
+                    values.push(JSON.stringify(Array.isArray(val) ? val : []));
                 }
                 else {
                     setClauses.push(`${colName} = $${paramIndex++}`);
@@ -606,6 +612,20 @@ class PostgresService {
             avatar: row.avatar || undefined,
             customAvatar: row.custom_avatar || undefined,
             googlePicture: row.google_picture || undefined,
+            favoriteServices: (() => {
+                if (Array.isArray(row.favorite_services))
+                    return row.favorite_services.map(String);
+                if (typeof row.favorite_services === 'string' && row.favorite_services.trim()) {
+                    try {
+                        const parsed = JSON.parse(row.favorite_services);
+                        return Array.isArray(parsed) ? parsed.map(String) : [];
+                    }
+                    catch {
+                        return [];
+                    }
+                }
+                return [];
+            })(),
             createdAt: row.created_at?.toISOString() || new Date().toISOString(),
             updatedAt: row.updated_at?.toISOString() || new Date().toISOString(),
         };

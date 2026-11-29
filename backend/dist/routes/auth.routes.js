@@ -27,6 +27,7 @@ router.post('/avatar', auth_middleware_1.authenticate, auth_controller_1.AuthCon
 router.post('/change-password', auth_middleware_1.authenticate, rateLimiter_1.authLimiter, auth_controller_1.AuthController.changePassword);
 router.post('/update-timezone', auth_middleware_1.authenticate, auth_controller_1.AuthController.updateTimezone);
 router.post('/api-key/regenerate', auth_middleware_1.authenticate, auth_controller_1.AuthController.regenerateApiKey);
+router.post('/favorites/toggle', auth_middleware_1.authenticate, auth_controller_1.AuthController.toggleFavoriteService);
 // RFC 6238 TOTP Two-Factor Authentication (Anti-Brute Force on 6-digit codes)
 router.post('/2fa/setup', auth_middleware_1.authenticate, auth_controller_1.AuthController.setup2FA);
 router.post('/2fa/verify-and-enable', auth_middleware_1.authenticate, rateLimiter_1.authLimiter, auth_controller_1.AuthController.verifyAndEnable2FA);

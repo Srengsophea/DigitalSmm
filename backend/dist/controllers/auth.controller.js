@@ -1021,5 +1021,42 @@ class AuthController {
             user: updatedUser ? (0, db_service_1.toSafeUser)(updatedUser) : (0, db_service_1.toSafeUser)(user),
         });
     }
+    /**
+     * Toggle a service in the authenticated user's favorites list
+     */
+    static async toggleFavoriteService(req, res) {
+        if (!req.user) {
+            res.status(401).json({ success: false, error: 'Authentication required' });
+            return;
+        }
+        const rawServiceId = String(req.body?.serviceId || '').trim();
+        if (!rawServiceId) {
+            res.status(400).json({ success: false, error: 'serviceId is required' });
+            return;
+        }
+        const db = db_service_1.DatabaseService.getInstance();
+        const freshUser = db.getUserById(req.user.id);
+        if (!freshUser) {
+            res.status(404).json({ success: false, error: 'User not found' });
+            return;
+        }
+        const service = (await db.getServiceByIdAsync(rawServiceId)) ||
+            (await db.getServiceByExternalIdAsync(parseInt(rawServiceId, 10)));
+        if (!service) {
+            res.status(404).json({ success: false, error: 'Service not found' });
+            return;
+        }
+        const currentFavs = Array.isArray(freshUser.favoriteServices) ? [...freshUser.favoriteServices] : [];
+        const exists = currentFavs.includes(service.id);
+        const nextFavs = exists ? currentFavs.filter((id) => id !== service.id) : [...currentFavs, service.id];
+        const updatedUser = await db.updateUser(freshUser.id, { favoriteServices: nextFavs });
+        const safeUser = (0, db_service_1.toSafeUser)(updatedUser || { ...freshUser, favoriteServices: nextFavs });
+        res.json({
+            success: true,
+            isFavorite: !exists,
+            favoriteServices: safeUser.favoriteServices || [],
+            user: safeUser,
+        });
+    }
 }
 exports.AuthController = AuthController;

@@ -17,6 +17,7 @@ export interface User {
   twoFactorEnabled?: boolean;
   timezone?: string;
   apiKeyCreatedAt?: string;
+  favoriteServices?: string[];
   createdAt?: string;
 }
 
@@ -41,6 +42,9 @@ interface AuthContextType {
   updateAvatar: (avatarDataUrl: string | null) => Promise<User>;
   logout: () => void;
   refreshProfile: () => Promise<void>;
+  favoriteServiceIds: string[];
+  isFavoriteService: (serviceId: string) => boolean;
+  toggleFavoriteService: (serviceId: string) => Promise<boolean>;
   showToast: (message: string, type?: 'success' | 'error' | 'info') => void;
   removeToast: (id: string) => void;
   toasts: ToastMessage[];
@@ -53,6 +57,15 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [token, setToken] = useState<string | null>(localStorage.getItem('digitalsmm_token'));
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
+  const [guestFavorites, setGuestFavorites] = useState<string[]>(() => {
+    try {
+      const raw = localStorage.getItem('digitalsmm_favorite_services');
+      const parsed = raw ? JSON.parse(raw) : [];
+      return Array.isArray(parsed) ? parsed.map(String) : [];
+    } catch {
+      return [];
+    }
+  });
 
   const removeToast = (id: string) => {
     setToasts((prev) => prev.filter((t) => t.id !== id));
@@ -196,6 +209,58 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     showToast('Logged out successfully', 'info');
   };
 
+  const favoriteServiceIds = user ? (user.favoriteServices || []) : guestFavorites;
+
+  const isFavoriteService = (serviceId: string): boolean => {
+    return favoriteServiceIds.includes(serviceId);
+  };
+
+  const toggleFavoriteService = async (serviceId: string): Promise<boolean> => {
+    if (!serviceId) return false;
+    if (user && token) {
+      const prevFavs = user.favoriteServices || [];
+      const optimisticIsFav = !prevFavs.includes(serviceId);
+      const optimisticFavs = optimisticIsFav
+        ? [...prevFavs, serviceId]
+        : prevFavs.filter((id) => id !== serviceId);
+      setUser({ ...user, favoriteServices: optimisticFavs });
+      try {
+        const res = await api.auth.toggleFavorite(serviceId);
+        if (res?.success) {
+          if (res.user) {
+            setUser(res.user);
+          } else if (Array.isArray(res.favoriteServices)) {
+            setUser((curr) => (curr ? { ...curr, favoriteServices: res.favoriteServices } : curr));
+          }
+          showToast(
+            res.isFavorite ? 'Added to Favorite Services!' : 'Removed from Favorites',
+            res.isFavorite ? 'success' : 'info'
+          );
+          return Boolean(res.isFavorite);
+        }
+      } catch (err: any) {
+        setUser({ ...user, favoriteServices: prevFavs });
+        showToast(err.message || 'Failed to update favorite', 'error');
+        return prevFavs.includes(serviceId);
+      }
+      return optimisticIsFav;
+    }
+
+    const exists = guestFavorites.includes(serviceId);
+    const next = exists
+      ? guestFavorites.filter((id) => id !== serviceId)
+      : [...guestFavorites, serviceId];
+    setGuestFavorites(next);
+    try {
+      localStorage.setItem('digitalsmm_favorite_services', JSON.stringify(next));
+    } catch {}
+    showToast(
+      exists ? 'Removed from Favorites' : 'Added to Favorite Services!',
+      exists ? 'info' : 'success'
+    );
+    return !exists;
+  };
+
   return (
     <AuthContext.Provider
       value={{
@@ -213,6 +278,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         updateAvatar,
         logout,
         refreshProfile,
+        favoriteServiceIds,
+        isFavoriteService,
+        toggleFavoriteService,
         showToast,
         removeToast,
         toasts,

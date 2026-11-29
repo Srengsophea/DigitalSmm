@@ -5,7 +5,7 @@ import { useSiteConfig } from '../context/SiteConfigContext';
 import { api } from '../services/api';
 import { ServiceItem } from './ServicesTable';
 import { PlatformPillsBar } from './PlatformPillsBar';
-import { Search, X, ChevronDown } from 'lucide-react';
+import { Search, X, ChevronDown, Star, ShoppingBag } from 'lucide-react';
 import { ResponsivePickerSheet } from './ResponsivePickerSheet';
 
 export interface PreselectedServiceData {
@@ -525,7 +525,7 @@ export const NewOrderView: React.FC<NewOrderViewProps> = ({
   openAuthModal,
   openDepositModal,
 }) => {
-  const { user, isAuthenticated, refreshProfile, showToast } = useAuth();
+  const { user, isAuthenticated, refreshProfile, showToast, favoriteServiceIds, isFavoriteService, toggleFavoriteService } = useAuth();
   const { refreshConfig } = useSiteConfig();
   const { theme } = useTheme();
   const isDark = theme === 'dark';
@@ -943,7 +943,7 @@ export const NewOrderView: React.FC<NewOrderViewProps> = ({
                 transition: 'all 0.15s ease',
               }}
             >
-              Favorites
+              Favorites{allServices.filter((s) => favoriteServiceIds.includes(s.id)).length > 0 ? ` (${allServices.filter((s) => favoriteServiceIds.includes(s.id)).length})` : ''}
             </button>
             <button
               type="button"
@@ -1102,8 +1102,48 @@ export const NewOrderView: React.FC<NewOrderViewProps> = ({
                     </span>
                     <ChevronDown size={16} style={{ color: '#64748b', flexShrink: 0, marginLeft: 8 }} />
                   </div>
-                  {selectedService && (selectedService.refill || selectedService.cancel) && (
-                    <div style={{ display: 'flex', gap: 6, marginTop: 6, flexWrap: 'wrap' }}>
+                  {selectedService && (
+                    <div style={{ display: 'flex', gap: 6, marginTop: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+                      <button
+                        type="button"
+                        onClick={() => toggleFavoriteService(selectedService.id)}
+                        style={{
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: 5,
+                          padding: '3px 10px',
+                          borderRadius: 6,
+                          fontSize: '0.74rem',
+                          fontWeight: 700,
+                          cursor: 'pointer',
+                          border: isFavoriteService(selectedService.id)
+                            ? '1px solid #f59e0b'
+                            : isDark
+                            ? '1px solid #334155'
+                            : '1px solid #cbd5e1',
+                          backgroundColor: isFavoriteService(selectedService.id)
+                            ? isDark
+                              ? 'rgba(245, 158, 11, 0.18)'
+                              : '#fffbeb'
+                            : isDark
+                            ? '#0f172a'
+                            : '#f8fafc',
+                          color: isFavoriteService(selectedService.id)
+                            ? isDark
+                              ? '#fbbf24'
+                              : '#b45309'
+                            : isDark
+                            ? '#cbd5e1'
+                            : '#475569',
+                        }}
+                      >
+                        <Star
+                          size={12}
+                          color="#f59e0b"
+                          fill={isFavoriteService(selectedService.id) ? '#f59e0b' : 'none'}
+                        />
+                        <span>{isFavoriteService(selectedService.id) ? 'Saved in Favorites' : 'Add to Favorite'}</span>
+                      </button>
                       {selectedService.refill && (
                         <span
                           style={{
@@ -1138,6 +1178,24 @@ export const NewOrderView: React.FC<NewOrderViewProps> = ({
                           }}
                         >
                           🚫 Cancel Button Available
+                        </span>
+                      )}
+                      {selectedService.dripfeed && (
+                        <span
+                          style={{
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: 4,
+                            padding: '2px 8px',
+                            borderRadius: 4,
+                            fontSize: '0.72rem',
+                            fontWeight: 700,
+                            backgroundColor: isDark ? 'rgba(56, 189, 248, 0.2)' : '#e0f2fe',
+                            color: isDark ? '#38bdf8' : '#0369a1',
+                            border: isDark ? '1px solid rgba(56, 189, 248, 0.3)' : '1px solid #bae6fd',
+                          }}
+                        >
+                          Drip-feed Supported
                         </span>
                       )}
                     </div>
@@ -1510,31 +1568,138 @@ export const NewOrderView: React.FC<NewOrderViewProps> = ({
             )}
 
             {/* TAB 3: FAVORITES */}
-            {activeTab === 'fav' && (
-              <div style={{ textAlign: 'center', padding: '40px 20px', color: '#64748b' }}>
-                <div style={{ fontSize: '2.5rem', marginBottom: 12 }}>⭐</div>
-                <h4 style={{ fontWeight: 700, color: isDark ? '#f8fafc' : '#1e293b', marginBottom: 6 }}>No Favorite Services Yet</h4>
-                <p style={{ fontSize: '0.88rem', color: isDark ? '#94a3b8' : '#64748b', maxWidth: 360, margin: '0 auto 16px' }}>
-                  Click the star icon next to any service on the Services page to bookmark it here for fast one-click ordering.
-                </p>
-                <button
-                  type="button"
-                  onClick={() => setActiveTab('new')}
-                  style={{
-                    background: isDark ? '#2563eb' : '#162399',
-                    color: '#ffffff',
-                    border: 'none',
-                    borderRadius: 8,
-                    padding: '8px 20px',
-                    fontWeight: 600,
-                    fontSize: '0.88rem',
-                    cursor: 'pointer',
-                  }}
-                >
-                  Browse Services
-                </button>
-              </div>
-            )}
+            {activeTab === 'fav' && (() => {
+              const favServices = allServices.filter((s) => favoriteServiceIds.includes(s.id));
+              if (favServices.length === 0) {
+                return (
+                  <div style={{ textAlign: 'center', padding: '40px 20px', color: '#64748b' }}>
+                    <div style={{ fontSize: '2.5rem', marginBottom: 12 }}>⭐</div>
+                    <h4 style={{ fontWeight: 700, color: isDark ? '#f8fafc' : '#1e293b', marginBottom: 6 }}>No Favorite Services Yet</h4>
+                    <p style={{ fontSize: '0.88rem', color: isDark ? '#94a3b8' : '#64748b', maxWidth: 380, margin: '0 auto 16px' }}>
+                      Click the star icon next to any service on the Services page or click "Add to Favorite" below the Service selector to save it here for instant re-ordering.
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => setActiveTab('new')}
+                      style={{
+                        background: isDark ? '#2563eb' : '#162399',
+                        color: '#ffffff',
+                        border: 'none',
+                        borderRadius: 8,
+                        padding: '8px 20px',
+                        fontWeight: 600,
+                        fontSize: '0.88rem',
+                        cursor: 'pointer',
+                      }}
+                    >
+                      Browse Services
+                    </button>
+                  </div>
+                );
+              }
+              return (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 }}>
+                    <span style={{ fontSize: '0.84rem', fontWeight: 700, color: isDark ? '#cbd5e1' : '#334155' }}>
+                      Saved Favorite Services ({favServices.length})
+                    </span>
+                    <span style={{ fontSize: '0.78rem', color: isDark ? '#94a3b8' : '#64748b' }}>
+                      Click "Buy Now" to load into the order form
+                    </span>
+                  </div>
+                  {favServices.map((fav) => (
+                    <div
+                      key={fav.id}
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        gap: 12,
+                        padding: '12px 14px',
+                        borderRadius: 10,
+                        border: isDark ? '1px solid #334155' : '1px solid #e2e8f0',
+                        background: isDark ? 'rgba(15, 23, 42, 0.7)' : '#f8fafc',
+                        flexWrap: 'wrap',
+                      }}
+                    >
+                      <div style={{ flex: 1, minWidth: 220 }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 4, flexWrap: 'wrap' }}>
+                          <span
+                            style={{
+                              fontSize: '0.74rem',
+                              fontWeight: 800,
+                              padding: '2px 7px',
+                              borderRadius: 6,
+                              background: isDark ? 'rgba(56, 189, 248, 0.16)' : '#e0e7ff',
+                              color: isDark ? '#38bdf8' : '#162399',
+                            }}
+                          >
+                            #{fav.externalId}
+                          </span>
+                          <span style={{ fontSize: '0.75rem', fontWeight: 700, color: isDark ? '#94a3b8' : '#64748b' }}>
+                            {fav.platform} • {decodeHtmlEntities(fav.category)}
+                          </span>
+                        </div>
+                        <div style={{ fontWeight: 600, fontSize: '0.88rem', color: isDark ? '#f8fafc' : '#0f172a', marginBottom: 4 }}>
+                          {decodeHtmlEntities(fav.name)}
+                        </div>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 10, fontSize: '0.78rem', color: isDark ? '#94a3b8' : '#64748b', flexWrap: 'wrap' }}>
+                          <span style={{ fontWeight: 700, color: '#10b981' }}>${fav.customRate.toFixed(3)} / 1k</span>
+                          <span>Min: {fav.min.toLocaleString()}</span>
+                          <span>Max: {fav.max.toLocaleString()}</span>
+                          {fav.refill && <span>♻️ Refill</span>}
+                          {fav.cancel && <span>🚫 Cancel</span>}
+                          {fav.dripfeed && <span>💧 Drip-feed</span>}
+                        </div>
+                      </div>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 }}>
+                        <button
+                          type="button"
+                          onClick={() => toggleFavoriteService(fav.id)}
+                          title="Remove from Favorites"
+                          style={{
+                            width: 34,
+                            height: 34,
+                            borderRadius: 8,
+                            border: isDark ? '1px solid #334155' : '1px solid #fde68a',
+                            background: isDark ? 'rgba(245, 158, 11, 0.15)' : '#fffbeb',
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            cursor: 'pointer',
+                          }}
+                        >
+                          <Star size={15} color="#f59e0b" fill="#f59e0b" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            handleSelectSearchService(fav);
+                            setActiveTab('new');
+                          }}
+                          style={{
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: 6,
+                            padding: '8px 14px',
+                            borderRadius: 8,
+                            border: 'none',
+                            background: isDark ? '#2563eb' : '#162399',
+                            color: '#ffffff',
+                            fontWeight: 700,
+                            fontSize: '0.82rem',
+                            cursor: 'pointer',
+                          }}
+                        >
+                          <ShoppingBag size={14} />
+                          <span>Buy Now</span>
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              );
+            })()}
 
             {/* TAB 4: COUNTRIES */}
             {activeTab === 'countries' && (

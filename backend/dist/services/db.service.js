@@ -36,6 +36,7 @@ function toSafeUser(user, totalSpent, totalOrders) {
     }
     return {
         ...safe,
+        favoriteServices: (user.favoriteServices || []).map((fid) => user.role === 'ADMIN' ? fid : (0, privacy_1.toPublicServiceId)(fid)),
         totalSpent: spent,
         totalOrders: ordersCount,
     };

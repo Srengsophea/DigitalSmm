@@ -21,6 +21,7 @@ export interface User {
   avatar?: string;
   customAvatar?: string;
   googlePicture?: string;
+  favoriteServices?: string[];
   createdAt: string;
   updatedAt: string;
 }

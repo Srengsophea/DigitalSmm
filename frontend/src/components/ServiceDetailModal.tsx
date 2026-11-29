@@ -14,6 +14,7 @@ import {
   AlertCircle,
 } from 'lucide-react';
 import { ServiceItem } from './ServicesTable';
+import { useAuth } from '../context/AuthContext';
 
 interface ServiceDetailModalProps {
   service: ServiceItem | null;
@@ -34,7 +35,10 @@ export const ServiceDetailModal: React.FC<ServiceDetailModalProps> = ({
   onSignIn,
   isAuthenticated = false,
 }) => {
+  const { isFavoriteService, toggleFavoriteService } = useAuth();
   if (!isOpen || !service) return null;
+
+  const isFav = isFavoriteService(service.id);
 
   // Extract speed, start time, refill info
   const nameLower = service.name.toLowerCase();
@@ -248,13 +252,31 @@ export const ServiceDetailModal: React.FC<ServiceDetailModalProps> = ({
 
         {/* Footer Actions */}
         <div className="service-details-footer">
-          <button
-            type="button"
-            className="btn-admin-secondary"
-            onClick={onClose}
-          >
-            Close
-          </button>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <button
+              type="button"
+              className="btn-admin-secondary"
+              onClick={onClose}
+            >
+              Close
+            </button>
+            <button
+              type="button"
+              className="btn-admin-secondary"
+              onClick={() => toggleFavoriteService(service.id)}
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 6,
+                borderColor: isFav ? '#f59e0b' : undefined,
+                color: isFav ? '#b45309' : undefined,
+                background: isFav ? '#fffbeb' : undefined,
+              }}
+            >
+              <Star size={14} color="#f59e0b" fill={isFav ? '#f59e0b' : 'none'} />
+              <span>{isFav ? 'Favorited' : 'Add to Favorite'}</span>
+            </button>
+          </div>
 
           {isAuthenticated ? (
             <button

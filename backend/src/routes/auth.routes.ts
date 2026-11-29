@@ -40,6 +40,7 @@ router.post('/avatar', authenticate, AuthController.updateAvatar);
 router.post('/change-password', authenticate, authLimiter, AuthController.changePassword);
 router.post('/update-timezone', authenticate, AuthController.updateTimezone);
 router.post('/api-key/regenerate', authenticate, AuthController.regenerateApiKey);
+router.post('/favorites/toggle', authenticate, AuthController.toggleFavoriteService);
 
 // RFC 6238 TOTP Two-Factor Authentication (Anti-Brute Force on 6-digit codes)
 router.post('/2fa/setup', authenticate, AuthController.setup2FA);

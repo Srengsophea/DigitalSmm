@@ -167,6 +167,14 @@ export const api = {
       });
       return handleResponse<any>(res);
     },
+    async toggleFavorite(serviceId: string) {
+      const res = await fetch(`${API_BASE}/auth/favorites/toggle`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...getAuthHeader() },
+        body: JSON.stringify({ serviceId }),
+      });
+      return handleResponse<any>(res);
+    },
   },
 
   // ================= SERVICES =================

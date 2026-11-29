@@ -1,10 +1,11 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import { ServiceItem } from './ServicesTable';
-import { Star, Eye, Info, Search, Filter, ChevronDown, CheckCircle2, XCircle } from 'lucide-react';
+import { Star, Eye, Info, Search, Filter, ChevronDown, CheckCircle2, XCircle, ShoppingCart } from 'lucide-react';
 import { PlatformPillsBar } from './PlatformPillsBar';
 import { ServiceDetailModal } from './ServiceDetailModal';
 import { ResponsivePickerSheet } from './ResponsivePickerSheet';
 import { useTheme } from '../context/ThemeContext';
+import { useAuth } from '../context/AuthContext';
 
 const decodeHtmlEntities = (text: string): string => {
   if (!text) return '';
@@ -33,9 +34,10 @@ export const ServicesView: React.FC<ServicesViewProps> = ({
 }) => {
   const { theme } = useTheme();
   const isDark = theme === 'dark';
+  const { favoriteServiceIds, isFavoriteService, toggleFavoriteService } = useAuth();
   const [selectedPlatform, setSelectedPlatform] = useState<string>('All');
   const [selectedCategory, setSelectedCategory] = useState<string>('All');
-  const [featureFilter, setFeatureFilter] = useState<'all' | 'refill' | 'cancel'>('all');
+  const [featureFilter, setFeatureFilter] = useState<'all' | 'refill' | 'cancel' | 'favorites'>('all');
   const [searchTerm, setSearchTerm] = useState<string>('');
   const [activeSearch, setActiveSearch] = useState<string>('');
   const [selectedDetailService, setSelectedDetailService] = useState<ServiceItem | null>(null);
@@ -63,6 +65,7 @@ export const ServicesView: React.FC<ServicesViewProps> = ({
       if (selectedCategory !== 'All' && s.category !== selectedCategory) return false;
       if (featureFilter === 'refill' && !s.refill) return false;
       if (featureFilter === 'cancel' && !s.cancel) return false;
+      if (featureFilter === 'favorites' && !favoriteServiceIds.includes(s.id)) return false;
       if (q) {
         const matchSearch =
           s.name.toLowerCase().includes(q) ||
@@ -80,7 +83,7 @@ export const ServicesView: React.FC<ServicesViewProps> = ({
     });
 
     return { filteredServices: filtered, groupedByCategory: grouped };
-  }, [services, selectedPlatform, selectedCategory, featureFilter, activeSearch]);
+  }, [services, selectedPlatform, selectedCategory, featureFilter, activeSearch, favoriteServiceIds]);
 
   return (
     <div>
@@ -193,6 +196,27 @@ export const ServicesView: React.FC<ServicesViewProps> = ({
           <XCircle size={13} />
           <span>Cancel Button Available</span>
         </button>
+        <button
+          type="button"
+          onClick={() => setFeatureFilter('favorites')}
+          style={{
+            padding: '5px 12px',
+            borderRadius: 20,
+            fontSize: '0.8rem',
+            fontWeight: 600,
+            cursor: 'pointer',
+            border: featureFilter === 'favorites' ? '1px solid #d97706' : (isDark ? '1px solid rgba(245, 158, 11, 0.35)' : '1px solid #fde68a'),
+            backgroundColor: featureFilter === 'favorites' ? '#d97706' : (isDark ? 'rgba(245, 158, 11, 0.14)' : '#fffbeb'),
+            color: featureFilter === 'favorites' ? '#ffffff' : (isDark ? '#fbbf24' : '#b45309'),
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: 5,
+            transition: 'all 0.2s',
+          }}
+        >
+          <Star size={13} fill={featureFilter === 'favorites' ? '#ffffff' : '#f59e0b'} color={featureFilter === 'favorites' ? '#ffffff' : '#f59e0b'} />
+          <span>Favorites ({services.filter((s) => favoriteServiceIds.includes(s.id)).length})</span>
+        </button>
       </div>
 
       {/* 3. Grouped Table matching Screenshot 2 */}
@@ -200,9 +224,9 @@ export const ServicesView: React.FC<ServicesViewProps> = ({
         <table className="services-table">
           <thead>
             <tr>
-              <th style={{ width: 90 }}>ID</th>
+              <th style={{ width: 95 }}>ID</th>
               <th style={{ minWidth: 320, width: 360 }}>Service</th>
-              <th style={{ width: 50 }}></th>
+              <th style={{ width: 110 }}>Actions</th>
               <th style={{ width: 140 }}>Rate per 1000</th>
               <th style={{ width: 130, textAlign: 'center' }}>Min order</th>
               <th style={{ width: 140, textAlign: 'center' }}>Max order</th>
@@ -235,10 +259,30 @@ export const ServicesView: React.FC<ServicesViewProps> = ({
                   {/* Service Items */}
                   {items.map((service) => (
                     <tr key={service.id}>
-                      {/* ID with Star */}
+                      {/* ID with Interactive Favorite Star */}
                       <td style={{ color: isDark ? '#94a3b8' : '#475569', fontWeight: 600 }}>
                         <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                          <Star size={14} color="#f59e0b" fill="#fef3c7" />
+                          <button
+                            type="button"
+                            onClick={() => toggleFavoriteService(service.id)}
+                            title={isFavoriteService(service.id) ? 'Remove from Favorites' : 'Add to Favorites'}
+                            aria-label={isFavoriteService(service.id) ? 'Remove from Favorites' : 'Add to Favorites'}
+                            style={{
+                              background: 'none',
+                              border: 'none',
+                              padding: 2,
+                              cursor: 'pointer',
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                            }}
+                          >
+                            <Star
+                              size={16}
+                              color={isFavoriteService(service.id) ? '#f59e0b' : (isDark ? '#64748b' : '#94a3b8')}
+                              fill={isFavoriteService(service.id) ? '#f59e0b' : 'none'}
+                            />
+                          </button>
                           <span>{service.externalId}</span>
                         </div>
                       </td>
@@ -307,15 +351,38 @@ export const ServicesView: React.FC<ServicesViewProps> = ({
                         </div>
                       </td>
 
-                      {/* View Button */}
+                      {/* View & Quick Buy Buttons */}
                       <td>
-                        <button
-                          className="action-view-btn"
-                          title="View Service Details"
-                          onClick={() => setSelectedDetailService(service)}
-                        >
-                          <Eye size={16} />
-                        </button>
+                        <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                          <button
+                            className="action-view-btn"
+                            title="View Service Details"
+                            onClick={() => setSelectedDetailService(service)}
+                          >
+                            <Eye size={16} />
+                          </button>
+                          <button
+                            type="button"
+                            title="Order Service"
+                            onClick={() => onSelectService(service)}
+                            style={{
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: 4,
+                              padding: '5px 9px',
+                              borderRadius: 6,
+                              border: 'none',
+                              background: isDark ? '#2563eb' : '#162399',
+                              color: '#ffffff',
+                              fontSize: '0.75rem',
+                              fontWeight: 700,
+                              cursor: 'pointer',
+                            }}
+                          >
+                            <ShoppingCart size={12} />
+                            <span>Buy</span>
+                          </button>
+                        </div>
                       </td>
 
                       {/* Rate */}
