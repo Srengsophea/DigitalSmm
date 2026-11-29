@@ -1,5 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useTheme } from '../context/ThemeContext';
+import { useSiteConfig, toTelegramUrl } from '../context/SiteConfigContext';
+import { NotificationBell } from './NotificationBell';
 import {
   Zap,
   Layers,
@@ -16,6 +18,7 @@ import {
   ShieldCheck,
   Sun,
   Moon,
+  Send,
 } from 'lucide-react';
 
 interface PublicNavbarProps {
@@ -28,6 +31,8 @@ export const PublicNavbar: React.FC<PublicNavbarProps> = ({
   onNavigate,
 }) => {
   const { theme, toggleTheme } = useTheme();
+  const { config } = useSiteConfig();
+  const supportTgUrl = toTelegramUrl(config.supportTelegram);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   // Close mobile drawer on Escape key
@@ -124,6 +129,31 @@ export const PublicNavbar: React.FC<PublicNavbarProps> = ({
 
           {/* Right Action Buttons */}
           <div className="public-nav-actions">
+            {supportTgUrl && (
+              <a
+                href={supportTgUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                title={config.supportTelegramLabel || 'Telegram Support'}
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 5,
+                  padding: '6px 11px',
+                  borderRadius: 999,
+                  background: 'linear-gradient(135deg, #0ea5e9, #0284c7)',
+                  color: '#ffffff',
+                  fontSize: '0.78rem',
+                  fontWeight: 700,
+                  textDecoration: 'none',
+                  whiteSpace: 'nowrap',
+                }}
+              >
+                <Send size={13} />
+                <span>Support</span>
+              </a>
+            )}
+            <NotificationBell compact />
             <button
               type="button"
               className="topbar-circle-btn theme-toggle-btn"

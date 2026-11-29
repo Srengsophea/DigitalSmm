@@ -1,6 +1,7 @@
 import React from 'react';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
+import { useSiteConfig, toTelegramUrl, formatTelegramHandle } from '../context/SiteConfigContext';
 import { UserAvatar } from './UserAvatar';
 import {
   Box,
@@ -17,6 +18,8 @@ import {
   ShieldCheck,
   Settings,
   X,
+  Send,
+  Megaphone,
 } from 'lucide-react';
 
 interface SidebarProps {
@@ -42,8 +45,12 @@ export const Sidebar: React.FC<SidebarProps> = ({
 }) => {
   const { user, isAdmin } = useAuth();
   const { theme } = useTheme();
+  const { config } = useSiteConfig();
   const isDark = theme === 'dark';
   const username = user?.username || 'Guest';
+  const supportTgUrl = toTelegramUrl(config.supportTelegram);
+  const adminTgUrl = toTelegramUrl(config.adminTelegram);
+  const channelTgUrl = toTelegramUrl(config.telegramChannel);
 
   const [internalCollapsed, setInternalCollapsed] = React.useState<boolean>(() => {
     try {
@@ -312,6 +319,51 @@ export const Sidebar: React.FC<SidebarProps> = ({
           <Settings size={18} color={iconColor('settings')} />
           <span>Settings</span>
         </button>
+
+        {/* Supporter & Admin Telegram Quick Links (if configured in Admin) */}
+        {(supportTgUrl || adminTgUrl || channelTgUrl) && (
+          <div style={{ marginTop: 10, paddingTop: 10, borderTop: isDark ? '1px solid #334155' : '1px solid #f1f5f9', display: 'flex', flexDirection: 'column', gap: 4 }}>
+            {supportTgUrl && (
+              <a
+                href={supportTgUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="nav-item"
+                title={`${config.supportTelegramLabel || 'Telegram Support'} (${formatTelegramHandle(config.supportTelegram)})`}
+                style={{ textDecoration: 'none', color: isDark ? '#38bdf8' : '#0284c7' }}
+              >
+                <Send size={17} color={isDark ? '#38bdf8' : '#0284c7'} />
+                <span>{config.supportTelegramLabel || 'Telegram Support'}</span>
+              </a>
+            )}
+            {adminTgUrl && (
+              <a
+                href={adminTgUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="nav-item"
+                title={`${config.adminTelegramLabel || 'Contact Admin'} (${formatTelegramHandle(config.adminTelegram)})`}
+                style={{ textDecoration: 'none', color: isDark ? '#a78bfa' : '#4f46e5' }}
+              >
+                <ShieldCheck size={17} color={isDark ? '#a78bfa' : '#4f46e5'} />
+                <span>{config.adminTelegramLabel || 'Admin Telegram'}</span>
+              </a>
+            )}
+            {channelTgUrl && (
+              <a
+                href={channelTgUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="nav-item"
+                title="Official Updates Channel"
+                style={{ textDecoration: 'none', color: isDark ? '#34d399' : '#059669' }}
+              >
+                <Megaphone size={17} color={isDark ? '#34d399' : '#059669'} />
+                <span>Updates Channel</span>
+              </a>
+            )}
+          </div>
+        )}
 
         {/* Admin Center (ONLY for authorized admins) */}
         {isAdmin && (

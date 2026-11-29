@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { ServiceItem } from './ServicesTable';
 import { Star, Eye, Info, Search, Filter, ChevronDown, CheckCircle2, XCircle } from 'lucide-react';
 import { PlatformPillsBar } from './PlatformPillsBar';
@@ -41,47 +41,46 @@ export const ServicesView: React.FC<ServicesViewProps> = ({
   const [selectedDetailService, setSelectedDetailService] = useState<ServiceItem | null>(null);
   const [isCategoryPickerOpen, setIsCategoryPickerOpen] = useState<boolean>(false);
 
-  // Filtering
-  const filteredServices = services.filter((s) => {
-    // Platform filter
-    if (selectedPlatform !== 'All') {
-      const matchPlat =
-        s.platform.toLowerCase() === selectedPlatform.toLowerCase() ||
-        s.category.toLowerCase().includes(selectedPlatform.toLowerCase()) ||
-        s.name.toLowerCase().includes(selectedPlatform.toLowerCase());
-      if (!matchPlat) return false;
-    }
+  // Smooth live debounced search across 7,500+ services
+  useEffect(() => {
+    const t = setTimeout(() => setActiveSearch(searchTerm), 140);
+    return () => clearTimeout(t);
+  }, [searchTerm]);
 
-    // Category filter
-    if (selectedCategory !== 'All' && s.category !== selectedCategory) {
-      return false;
-    }
+  // Memoized filtering so typing & tab switching stay silky smooth
+  const { filteredServices, groupedByCategory } = useMemo(() => {
+    const platLower = selectedPlatform.toLowerCase();
+    const q = activeSearch.toLowerCase().trim();
 
-    // Feature filter
-    if (featureFilter === 'refill' && !s.refill) return false;
-    if (featureFilter === 'cancel' && !s.cancel) return false;
+    const filtered = services.filter((s) => {
+      if (selectedPlatform !== 'All') {
+        const matchPlat =
+          s.platform.toLowerCase() === platLower ||
+          s.category.toLowerCase().includes(platLower) ||
+          s.name.toLowerCase().includes(platLower);
+        if (!matchPlat) return false;
+      }
+      if (selectedCategory !== 'All' && s.category !== selectedCategory) return false;
+      if (featureFilter === 'refill' && !s.refill) return false;
+      if (featureFilter === 'cancel' && !s.cancel) return false;
+      if (q) {
+        const matchSearch =
+          s.name.toLowerCase().includes(q) ||
+          s.category.toLowerCase().includes(q) ||
+          s.externalId.toString().includes(q);
+        if (!matchSearch) return false;
+      }
+      return true;
+    });
 
-    // Search query
-    if (activeSearch.trim()) {
-      const q = activeSearch.toLowerCase().trim();
-      const matchSearch =
-        s.name.toLowerCase().includes(q) ||
-        s.category.toLowerCase().includes(q) ||
-        s.externalId.toString().includes(q);
-      if (!matchSearch) return false;
-    }
+    const grouped: { [cat: string]: ServiceItem[] } = {};
+    filtered.slice(0, 150).forEach((s) => {
+      if (!grouped[s.category]) grouped[s.category] = [];
+      grouped[s.category].push(s);
+    });
 
-    return true;
-  });
-
-  // Group services by category for SMMFollows table format
-  const groupedByCategory: { [cat: string]: ServiceItem[] } = {};
-  filteredServices.slice(0, 150).forEach((s) => {
-    if (!groupedByCategory[s.category]) {
-      groupedByCategory[s.category] = [];
-    }
-    groupedByCategory[s.category].push(s);
-  });
+    return { filteredServices: filtered, groupedByCategory: grouped };
+  }, [services, selectedPlatform, selectedCategory, featureFilter, activeSearch]);
 
   return (
     <div>

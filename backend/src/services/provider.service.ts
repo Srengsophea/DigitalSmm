@@ -352,9 +352,21 @@ export class ProviderService {
     providerId: string | undefined,
     orderIds: (string | number)[]
   ): Promise<Record<string, ProviderStatusResponse>> {
+    if (!orderIds || orderIds.length === 0) return {};
     try {
       const data = await this.request<any>(providerId, 'status', { orders: orderIds.join(',') });
-      return data || {};
+      if (!data || typeof data !== 'object' || data.error) {
+        return {};
+      }
+      // Normalize string/number keys or nested { orders: {...} } shape
+      const mapObj = data.orders && typeof data.orders === 'object' ? data.orders : data;
+      const normalized: Record<string, ProviderStatusResponse> = {};
+      for (const [k, v] of Object.entries(mapObj)) {
+        if (v && typeof v === 'object') {
+          normalized[String(k)] = v as ProviderStatusResponse;
+        }
+      }
+      return normalized;
     } catch (err: any) {
       console.error(`Failed to fetch multi-order status from ${providerId}:`, err.message);
       return {};

@@ -3,6 +3,7 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.WalletController = void 0;
 const db_service_1 = require("../services/db.service");
 const bakong_service_1 = require("../services/bakong.service");
+const telegram_service_1 = require("../services/telegram.service");
 class WalletController {
     /**
      * Get current user balance and stats
@@ -62,6 +63,13 @@ class WalletController {
             return;
         }
         await db.logAudit('DEPOSIT_COMPLETED', `Deposit of $${numAmount.toFixed(3)} completed via ${method} (Ref: ${paymentReference})`, req.ip || '127.0.0.1', req.user.id, req.user.username);
+        telegram_service_1.TelegramService.getInstance().notifyDeposit({
+            username: req.user.username,
+            amount: numAmount,
+            method: method || 'Admin Deposit',
+            newBalance: result.newBalance ?? 0,
+            reference: paymentReference,
+        });
         res.json({
             success: true,
             message: `Successfully added $${numAmount.toFixed(3)} to your balance!`,
@@ -153,6 +161,13 @@ class WalletController {
                 const creditAmount = checkRes.data?.amount ? Number(checkRes.data.amount) : numAmount;
                 const creditResult = await db.adjustUserBalance(req.user.id, creditAmount, 'DEPOSIT', md5, `Bakong KHQR to ${bakong.getAccountId()} (MD5: ${md5.slice(0, 10)})`);
                 await db.logAudit('KHQR_PAYMENT_CONFIRMED', `Bakong payment of $${creditAmount.toFixed(3)} confirmed & credited to ${req.user.username} (MD5: ${md5})`, req.ip || '127.0.0.1', req.user.id, req.user.username);
+                telegram_service_1.TelegramService.getInstance().notifyDeposit({
+                    username: req.user.username,
+                    amount: creditAmount,
+                    method: 'Bakong KHQR',
+                    newBalance: creditResult.newBalance ?? 0,
+                    reference: md5.slice(0, 12),
+                });
                 res.json({
                     success: true,
                     confirmed: true,

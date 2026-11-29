@@ -265,9 +265,22 @@ class ProviderService {
      * Check status of multiple orders (comma-separated IDs)
      */
     async getMultipleOrdersStatus(providerId, orderIds) {
+        if (!orderIds || orderIds.length === 0)
+            return {};
         try {
             const data = await this.request(providerId, 'status', { orders: orderIds.join(',') });
-            return data || {};
+            if (!data || typeof data !== 'object' || data.error) {
+                return {};
+            }
+            // Normalize string/number keys or nested { orders: {...} } shape
+            const mapObj = data.orders && typeof data.orders === 'object' ? data.orders : data;
+            const normalized = {};
+            for (const [k, v] of Object.entries(mapObj)) {
+                if (v && typeof v === 'object') {
+                    normalized[String(k)] = v;
+                }
+            }
+            return normalized;
         }
         catch (err) {
             console.error(`Failed to fetch multi-order status from ${providerId}:`, err.message);

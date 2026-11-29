@@ -1,6 +1,7 @@
 import { Response } from 'express';
 import { DatabaseService } from '../services/db.service';
 import { AuthenticatedRequest } from '../middleware/auth.middleware';
+import { TelegramService } from '../services/telegram.service';
 
 export class TicketsController {
   public static async getMyTickets(req: AuthenticatedRequest, res: Response): Promise<void> {
@@ -61,6 +62,15 @@ export class TicketsController {
       req.user.id,
       req.user.username
     );
+
+    TelegramService.getInstance().notifyNewTicket({
+      ticketNumber: newTicket.ticketNumber,
+      username: req.user.username,
+      subjectType: subjectType || 'Orders',
+      subType,
+      orderIds: orderIds?.trim(),
+      message: message.trim(),
+    });
 
     res.status(201).json({
       success: true,

@@ -2,6 +2,7 @@ import { Response } from 'express';
 import { DatabaseService } from '../services/db.service';
 import { AuthenticatedRequest } from '../middleware/auth.middleware';
 import { BakongService } from '../services/bakong.service';
+import { TelegramService } from '../services/telegram.service';
 
 export class WalletController {
   /**
@@ -85,6 +86,14 @@ export class WalletController {
       req.user.id,
       req.user.username
     );
+
+    TelegramService.getInstance().notifyDeposit({
+      username: req.user.username,
+      amount: numAmount,
+      method: method || 'Admin Deposit',
+      newBalance: result.newBalance ?? 0,
+      reference: paymentReference,
+    });
 
     res.json({
       success: true,
@@ -201,6 +210,14 @@ export class WalletController {
           req.user.id,
           req.user.username
         );
+
+        TelegramService.getInstance().notifyDeposit({
+          username: req.user.username,
+          amount: creditAmount,
+          method: 'Bakong KHQR',
+          newBalance: creditResult.newBalance ?? 0,
+          reference: md5.slice(0, 12),
+        });
 
         res.json({
           success: true,

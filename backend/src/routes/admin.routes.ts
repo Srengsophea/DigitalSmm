@@ -30,6 +30,11 @@ router.get('/providers/:id/raw-services', AdminController.getProviderRawServices
 
 router.get('/settings', AdminController.getSettings);
 router.post('/settings', validateBody(updateProviderSettingsSchema), AdminController.updateSettings);
+router.post('/settings/test-telegram', AdminController.testTelegram);
+router.get('/notifications', AdminController.getNotifications);
+router.post('/notifications', AdminController.createNotification);
+router.put('/notifications/:id', AdminController.updateNotification);
+router.delete('/notifications/:id', AdminController.deleteNotification);
 router.get('/audit-logs', AdminController.getAuditLogs);
 
 export default router;

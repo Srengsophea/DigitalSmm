@@ -4,6 +4,7 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
 };
 Object.defineProperty(exports, "__esModule", { value: true });
 const express_1 = __importDefault(require("express"));
+const zlib_1 = __importDefault(require("zlib"));
 const cors_1 = __importDefault(require("cors"));
 const helmet_1 = __importDefault(require("helmet"));
 const env_1 = require("./config/env");
@@ -57,8 +58,48 @@ app.use((0, cors_1.default)({
 // Body parsing with safe size limit (500kb to mitigate memory exhaustion DoS)
 app.use(express_1.default.json({ limit: '500kb' }));
 app.use(express_1.default.urlencoded({ extended: true, limit: '500kb' }));
+// Lightweight Gzip response compression (cuts 7,500+ services payload by ~90% for instant load)
+app.use((req, res, next) => {
+    const acceptEnc = String(req.headers['accept-encoding'] || '');
+    if (!acceptEnc.includes('gzip') || req.method === 'HEAD') {
+        return next();
+    }
+    const origSend = res.send.bind(res);
+    res.send = ((body) => {
+        if (res.headersSent || res.getHeader('Content-Encoding') || body == null) {
+            return origSend(body);
+        }
+        const buf = Buffer.isBuffer(body)
+            ? body
+            : typeof body === 'string'
+                ? Buffer.from(body, 'utf8')
+                : null;
+        if (!buf || buf.length < 1024) {
+            return origSend(body);
+        }
+        try {
+            const zipped = zlib_1.default.gzipSync(buf, { level: 6 });
+            res.setHeader('Content-Encoding', 'gzip');
+            res.setHeader('Vary', 'Accept-Encoding');
+            res.removeHeader('Content-Length');
+            return origSend(zipped);
+        }
+        catch {
+            return origSend(body);
+        }
+    });
+    next();
+});
 // Apply rate limiting across general API
 app.use('/api', rateLimiter_1.apiLimiter);
+// Public site configuration, Telegram support/admin links & updates notifications
+app.get('/api/site-config', (_req, res) => {
+    const db = db_service_1.DatabaseService.getInstance();
+    res.json({
+        success: true,
+        config: db.getPublicSiteConfig(),
+    });
+});
 // Register API Routes
 app.use('/api/auth', auth_routes_1.default);
 app.use('/api/services', services_routes_1.default);

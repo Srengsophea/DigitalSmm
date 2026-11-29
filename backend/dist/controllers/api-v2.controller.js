@@ -2,8 +2,10 @@
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.ApiV2Controller = void 0;
 const db_service_1 = require("../services/db.service");
+const orders_controller_1 = require("./orders.controller");
 const smmfollows_service_1 = require("../services/smmfollows.service");
 const provider_service_1 = require("../services/provider.service");
+const telegram_service_1 = require("../services/telegram.service");
 /**
  * Standard SMM Panel API v2 endpoint for resellers & automated bots
  * Resellers send POST to /api/v2 with { key, action, ... }
@@ -122,6 +124,16 @@ class ApiV2Controller {
                     status: 'PROCESSING',
                     providerResponse: JSON.stringify(providerResult.raw || {}),
                 });
+                telegram_service_1.TelegramService.getInstance().notifyNewOrder({
+                    orderId: localOrder.id,
+                    externalOrderId: providerResult.order,
+                    provider: providerId,
+                    username: user.username,
+                    serviceName: service.name,
+                    quantity,
+                    charge,
+                    profit,
+                });
                 res.json({ order: localOrder.id });
                 return;
             }
@@ -131,10 +143,16 @@ class ApiV2Controller {
                     res.status(400).json({ error: 'Missing order parameter' });
                     return;
                 }
-                const order = db.getOrderById(orderId.toString()) || db.getOrders().find(o => o.externalOrderId == orderId);
-                if (!order || order.userId !== user.id) {
+                const foundOrder = db.getOrderById(orderId.toString()) || db.getOrders().find(o => o.externalOrderId == orderId);
+                if (!foundOrder || foundOrder.userId !== user.id) {
                     res.status(404).json({ error: 'Order not found' });
                     return;
+                }
+                let order = foundOrder;
+                if (order.externalOrderId && !['COMPLETED', 'CANCELED'].includes(order.status)) {
+                    const synced = await orders_controller_1.OrdersController.syncActiveOrders([order], false);
+                    if (synced[0])
+                        order = synced[0];
                 }
                 res.json({
                     charge: order.charge.toString(),

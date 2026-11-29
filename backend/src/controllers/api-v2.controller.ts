@@ -3,6 +3,7 @@ import { DatabaseService } from '../services/db.service';
 import { OrdersController } from './orders.controller';
 import { SMMFollowsService } from '../services/smmfollows.service';
 import { ProviderService } from '../services/provider.service';
+import { TelegramService } from '../services/telegram.service';
 
 /**
  * Standard SMM Panel API v2 endpoint for resellers & automated bots
@@ -147,6 +148,17 @@ export class ApiV2Controller {
           providerResponse: JSON.stringify(providerResult.raw || {}),
         });
 
+        TelegramService.getInstance().notifyNewOrder({
+          orderId: localOrder.id,
+          externalOrderId: providerResult.order,
+          provider: providerId,
+          username: user.username,
+          serviceName: service.name,
+          quantity,
+          charge,
+          profit,
+        });
+
         res.json({ order: localOrder.id });
         return;
       }
@@ -158,10 +170,16 @@ export class ApiV2Controller {
           return;
         }
 
-        const order = db.getOrderById(orderId.toString()) || db.getOrders().find(o => o.externalOrderId == orderId);
-        if (!order || order.userId !== user.id) {
+        const foundOrder = db.getOrderById(orderId.toString()) || db.getOrders().find(o => o.externalOrderId == orderId);
+        if (!foundOrder || foundOrder.userId !== user.id) {
           res.status(404).json({ error: 'Order not found' });
           return;
+        }
+
+        let order = foundOrder;
+        if (order.externalOrderId && !['COMPLETED', 'CANCELED'].includes(order.status)) {
+          const synced = await OrdersController.syncActiveOrders([order], false);
+          if (synced[0]) order = synced[0];
         }
 
         res.json({

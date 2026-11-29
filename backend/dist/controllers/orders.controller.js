@@ -4,6 +4,11 @@ exports.OrdersController = void 0;
 const db_service_1 = require("../services/db.service");
 const smmfollows_service_1 = require("../services/smmfollows.service");
 const provider_service_1 = require("../services/provider.service");
+const telegram_service_1 = require("../services/telegram.service");
+// Prevent duplicate concurrent status syncs / refunds and throttle auto-polling
+const inFlightOrderUpdates = new Set();
+const lastOrderSyncAt = new Map();
+const ORDER_SYNC_COOLDOWN_MS = 15_000;
 class OrdersController {
     /**
      * Place an order with atomic balance deduction and automated provider dispatch
@@ -131,6 +136,16 @@ class OrdersController {
             userTxs[0].referenceId = localOrder.id;
         }
         await db.logAudit('ORDER_PLACED', `Order #${localOrder.id.slice(0, 8)} placed on ${providerId} (#${providerResult.order}) for $${charge}`, req.ip || '127.0.0.1', req.user.id, req.user.username);
+        telegram_service_1.TelegramService.getInstance().notifyNewOrder({
+            orderId: localOrder.id,
+            externalOrderId: providerResult.order,
+            provider: providerId,
+            username: req.user.username,
+            serviceName: service.name,
+            quantity,
+            charge,
+            profit,
+        });
         res.status(201).json({
             success: true,
             message: 'Order placed successfully and forwarded to provider!',
@@ -189,9 +204,10 @@ class OrdersController {
                 results.push({ line: i + 1, raw: line, success: false, error: 'Insufficient funds for this line item' });
                 continue;
             }
+            const providerId = service.provider || 'smmfollows';
             let providerResult;
             try {
-                providerResult = await smm.addOrder({
+                providerResult = await provider_service_1.ProviderService.getInstance().addOrder(providerId, {
                     service: service.externalId,
                     link,
                     quantity,
@@ -212,6 +228,7 @@ class OrdersController {
                     username: req.user.username,
                     serviceId: service.id,
                     externalServiceId: service.externalId,
+                    provider: providerId,
                     externalOrderId: providerResult.order,
                     serviceName: service.name,
                     category: service.category,
@@ -226,6 +243,16 @@ class OrdersController {
                     refill: service.refill,
                     cancel: service.cancel,
                     providerResponse: JSON.stringify(providerResult.raw || {}),
+                });
+                telegram_service_1.TelegramService.getInstance().notifyNewOrder({
+                    orderId: localOrder.id,
+                    externalOrderId: providerResult.order,
+                    provider: providerId,
+                    username: req.user.username,
+                    serviceName: service.name,
+                    quantity,
+                    charge,
+                    profit,
                 });
                 results.push({ line: i + 1, raw: line, success: true, orderId: localOrder.id, externalOrderId: providerResult.order, charge });
                 successfulCount++;
@@ -254,47 +281,11 @@ class OrdersController {
             return;
         }
         const db = db_service_1.DatabaseService.getInstance();
-        const smm = smmfollows_service_1.SMMFollowsService.getInstance();
         let orders = db.getOrdersByUserId(req.user.id);
-        // Auto-sync live status from upstream provider for active orders on reload/fetch
-        const activeOrders = orders.filter((o) => o.externalOrderId && !['COMPLETED', 'CANCELED'].includes(o.status));
-        if (activeOrders.length > 0) {
-            try {
-                const providerService = provider_service_1.ProviderService.getInstance();
-                // Group active orders by provider
-                const byProvider = new Map();
-                for (const ord of activeOrders) {
-                    const pid = ord.provider || 'smmfollows';
-                    if (!byProvider.has(pid))
-                        byProvider.set(pid, []);
-                    byProvider.get(pid).push(ord);
-                }
-                for (const [pid, pOrders] of byProvider.entries()) {
-                    const extIds = pOrders.map((o) => o.externalOrderId);
-                    for (let i = 0; i < extIds.length; i += 50) {
-                        const chunk = extIds.slice(i, i + 50);
-                        const multiStatus = await providerService.getMultipleOrdersStatus(pid, chunk);
-                        if (multiStatus && typeof multiStatus === 'object') {
-                            for (const order of pOrders) {
-                                const extId = order.externalOrderId.toString();
-                                const statusRes = multiStatus[extId];
-                                if (statusRes && !statusRes.error && statusRes.status) {
-                                    const updated = await OrdersController.processOrderStatusUpdate(order, statusRes);
-                                    if (updated) {
-                                        const idx = orders.findIndex((o) => o.id === order.id);
-                                        if (idx !== -1) {
-                                            orders[idx] = updated;
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-            catch (syncErr) {
-                console.warn('Auto live-sync active orders warning:', syncErr.message);
-            }
+        const forceSync = req.query.forceSync === 'true';
+        const skipSync = req.query.sync === 'false';
+        if (!skipSync) {
+            orders = await OrdersController.syncActiveOrders(orders, forceSync);
         }
         const { status, platform, search } = req.query;
         if (status && typeof status === 'string' && status.toUpperCase() !== 'ALL') {
@@ -383,6 +374,78 @@ class OrdersController {
         }
     }
     /**
+     * Batch sync active orders across providers in parallel with cooldown throttling
+     * and single-order fallback for panels that don't support comma-separated batch status.
+     */
+    static async syncActiveOrders(orders, forceSync = false) {
+        const db = db_service_1.DatabaseService.getInstance();
+        const providerService = provider_service_1.ProviderService.getInstance();
+        const now = Date.now();
+        const activeOrders = orders.filter((o) => {
+            if (!o.externalOrderId || ['COMPLETED', 'CANCELED'].includes(o.status))
+                return false;
+            if (!forceSync) {
+                const last = lastOrderSyncAt.get(o.id) || 0;
+                if (now - last < ORDER_SYNC_COOLDOWN_MS)
+                    return false;
+            }
+            return true;
+        });
+        if (activeOrders.length === 0)
+            return orders;
+        const byProvider = new Map();
+        for (const ord of activeOrders) {
+            const pid = ord.provider || 'smmfollows';
+            const prov = db.getProviderById(pid);
+            if (prov && prov.status === 'disabled')
+                continue;
+            if (!byProvider.has(pid))
+                byProvider.set(pid, []);
+            byProvider.get(pid).push(ord);
+        }
+        const updatedMap = new Map();
+        await Promise.allSettled(Array.from(byProvider.entries()).map(async ([pid, pOrders]) => {
+            const extIds = pOrders.map((o) => o.externalOrderId);
+            const unmatched = [];
+            for (let i = 0; i < extIds.length; i += 50) {
+                const chunkIds = extIds.slice(i, i + 50);
+                const chunkOrders = pOrders.slice(i, i + 50);
+                const multiStatus = await providerService.getMultipleOrdersStatus(pid, chunkIds);
+                for (const order of chunkOrders) {
+                    const extId = String(order.externalOrderId);
+                    const statusRes = multiStatus?.[extId];
+                    if (statusRes && !statusRes.error && statusRes.status) {
+                        lastOrderSyncAt.set(order.id, Date.now());
+                        const updated = await OrdersController.processOrderStatusUpdate(order, statusRes);
+                        if (updated)
+                            updatedMap.set(order.id, updated);
+                    }
+                    else {
+                        unmatched.push(order);
+                    }
+                }
+            }
+            // Single-order fallback for up to 5 recent orders if panel didn't return batch entries
+            for (const order of unmatched.slice(0, 5)) {
+                try {
+                    const single = await providerService.getOrderStatus(pid, order.externalOrderId);
+                    lastOrderSyncAt.set(order.id, Date.now());
+                    if (single && !single.error && single.status) {
+                        const updated = await OrdersController.processOrderStatusUpdate(order, single);
+                        if (updated)
+                            updatedMap.set(order.id, updated);
+                    }
+                }
+                catch {
+                    // Skip single fallback failure
+                }
+            }
+        }));
+        if (updatedMap.size === 0)
+            return orders;
+        return orders.map((o) => updatedMap.get(o.id) || o);
+    }
+    /**
      * Process provider status update, with automated refund handling for Canceled, Refunded, or Partial orders
      */
     static async processOrderStatusUpdate(order, statusRes) {
@@ -390,62 +453,88 @@ class OrdersController {
         if (!statusRes || statusRes.error || !statusRes.status) {
             return null;
         }
-        const mappedStatus = OrdersController.mapProviderStatus(statusRes.status);
-        let isRefunded = Boolean(order.isRefunded);
-        let refundAmount = order.refundAmount || 0;
-        // 1. Full refund if provider canceled/refunded order and order was not already refunded
-        if (mappedStatus === 'CANCELED' && !isRefunded && (order.charge || 0) > 0) {
-            const refundVal = order.charge;
-            const refRes = await db.adjustUserBalance(order.userId, refundVal, 'REFUND', order.id, `Automated refund for canceled order #${order.id.slice(0, 8)} (${order.serviceName.slice(0, 30)})`);
-            if (refRes.success) {
-                isRefunded = true;
-                refundAmount = refundVal;
-                await db.logAudit('ORDER_AUTO_REFUND', `Order #${order.id.slice(0, 8)} was canceled by provider. Auto-refunded $${refundVal} to ${order.username || order.userId}`, '127.0.0.1', order.userId, order.username);
-            }
+        if (inFlightOrderUpdates.has(order.id)) {
+            return db.getOrderById(order.id) || order;
         }
-        // 2. Partial refund if provider marked partial and order was not already refunded
-        if (mappedStatus === 'PARTIAL' && !isRefunded && statusRes.remains !== undefined) {
-            const remainsNum = parseInt(statusRes.remains.toString(), 10);
-            if (!isNaN(remainsNum) && remainsNum > 0 && remainsNum <= order.quantity) {
-                const partialRefund = Number(((remainsNum / 1000) * (order.ratePerThousand || 0)).toFixed(4));
-                if (partialRefund > 0 && partialRefund <= (order.charge || 0)) {
-                    const refRes = await db.adjustUserBalance(order.userId, partialRefund, 'REFUND', order.id, `Partial refund for order #${order.id.slice(0, 8)} (${remainsNum} remains)`);
-                    if (refRes.success) {
-                        isRefunded = true;
-                        refundAmount = partialRefund;
-                        await db.logAudit('ORDER_PARTIAL_REFUND', `Order #${order.id.slice(0, 8)} was partial (${remainsNum} remains). Auto-refunded $${partialRefund} to ${order.username || order.userId}`, '127.0.0.1', order.userId, order.username);
+        inFlightOrderUpdates.add(order.id);
+        try {
+            const freshOrder = db.getOrderById(order.id) || order;
+            const mappedStatus = OrdersController.mapProviderStatus(statusRes.status);
+            let isRefunded = Boolean(freshOrder.isRefunded);
+            let refundAmount = freshOrder.refundAmount || 0;
+            // 1. Full refund if provider canceled/refunded/failed order and order was not already refunded
+            if (mappedStatus === 'CANCELED' && !isRefunded && (freshOrder.charge || 0) > 0) {
+                const refundVal = freshOrder.charge;
+                const refRes = await db.adjustUserBalance(freshOrder.userId, refundVal, 'REFUND', freshOrder.id, `Automated refund for canceled order #${freshOrder.id.slice(0, 8)} (${freshOrder.serviceName.slice(0, 30)})`);
+                if (refRes.success) {
+                    isRefunded = true;
+                    refundAmount = refundVal;
+                    await db.logAudit('ORDER_AUTO_REFUND', `Order #${freshOrder.id.slice(0, 8)} was canceled by provider. Auto-refunded $${refundVal} to ${freshOrder.username || freshOrder.userId}`, '127.0.0.1', freshOrder.userId, freshOrder.username);
+                    telegram_service_1.TelegramService.getInstance().notifyOrderErrorRefund({
+                        orderId: freshOrder.id,
+                        username: freshOrder.username,
+                        provider: freshOrder.provider || 'smmfollows',
+                        status: 'CANCELED',
+                        refundAmount: refundVal,
+                        serviceName: freshOrder.serviceName,
+                    });
+                }
+            }
+            // 2. Partial refund if provider marked partial and order was not already refunded
+            if (mappedStatus === 'PARTIAL' && !isRefunded && statusRes.remains !== undefined) {
+                const remainsNum = parseInt(String(statusRes.remains), 10);
+                if (!isNaN(remainsNum) && remainsNum > 0 && freshOrder.quantity > 0 && remainsNum <= freshOrder.quantity) {
+                    const proportional = (remainsNum / freshOrder.quantity) * (freshOrder.charge || 0);
+                    const partialRefund = Number(Math.min(freshOrder.charge || 0, proportional).toFixed(4));
+                    if (partialRefund > 0) {
+                        const refRes = await db.adjustUserBalance(freshOrder.userId, partialRefund, 'REFUND', freshOrder.id, `Partial refund for order #${freshOrder.id.slice(0, 8)} (${remainsNum} remains)`);
+                        if (refRes.success) {
+                            isRefunded = true;
+                            refundAmount = partialRefund;
+                            await db.logAudit('ORDER_PARTIAL_REFUND', `Order #${freshOrder.id.slice(0, 8)} was partial (${remainsNum} remains). Auto-refunded $${partialRefund} to ${freshOrder.username || freshOrder.userId}`, '127.0.0.1', freshOrder.userId, freshOrder.username);
+                            telegram_service_1.TelegramService.getInstance().notifyOrderErrorRefund({
+                                orderId: freshOrder.id,
+                                username: freshOrder.username,
+                                provider: freshOrder.provider || 'smmfollows',
+                                status: 'PARTIAL',
+                                refundAmount: partialRefund,
+                                serviceName: freshOrder.serviceName,
+                            });
+                        }
                     }
                 }
             }
+            const updated = await db.updateOrder(freshOrder.id, {
+                status: mappedStatus,
+                startCount: statusRes.start_count ?? freshOrder.startCount,
+                remains: statusRes.remains ?? freshOrder.remains,
+                providerResponse: JSON.stringify(statusRes),
+                isRefunded,
+                refundAmount,
+            });
+            return updated;
         }
-        const updated = await db.updateOrder(order.id, {
-            status: mappedStatus,
-            startCount: statusRes.start_count ?? order.startCount,
-            remains: statusRes.remains ?? order.remains,
-            providerResponse: JSON.stringify(statusRes),
-            isRefunded,
-            refundAmount,
-        });
-        return updated;
+        finally {
+            inFlightOrderUpdates.delete(order.id);
+        }
     }
     static mapProviderStatus(rawStatus) {
         if (!rawStatus)
             return 'PROCESSING';
-        const s = rawStatus.toLowerCase().replace(/[-_]/g, ' ');
-        if (s.includes('completed') || s.includes('finished') || s.includes('complete'))
+        const s = rawStatus.toLowerCase().replace(/[-_]/g, ' ').trim();
+        if (s.includes('complete') || s.includes('finish') || s === 'done')
             return 'COMPLETED';
-        if (s.includes('in progress'))
+        if (s.includes('in progress') || s === 'progress')
             return 'IN_PROGRESS';
         if (s.includes('processing'))
             return 'PROCESSING';
-        if (s.includes('pending'))
+        if (s.includes('pending') || s.includes('awaiting') || s.includes('waiting') || s.includes('queue'))
             return 'PENDING';
         if (s.includes('partial'))
             return 'PARTIAL';
-        if (s.includes('cancel'))
+        if (s.includes('cancel') || s.includes('refund') || s.includes('fail') || s.includes('error') || s.includes('reject')) {
             return 'CANCELED';
-        if (s.includes('refund'))
-            return 'CANCELED';
+        }
         return 'PROCESSING';
     }
     /**

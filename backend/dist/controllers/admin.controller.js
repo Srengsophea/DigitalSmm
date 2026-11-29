@@ -2,18 +2,20 @@
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.AdminController = void 0;
 const db_service_1 = require("../services/db.service");
-const smmfollows_service_1 = require("../services/smmfollows.service");
 const provider_service_1 = require("../services/provider.service");
+const telegram_service_1 = require("../services/telegram.service");
 const encryption_service_1 = require("../services/encryption.service");
 const orders_controller_1 = require("./orders.controller");
 const env_1 = require("../config/env");
+let cachedProviderBalances = null;
+const PROVIDER_BALANCE_CACHE_MS = 25_000;
 class AdminController {
     /**
      * Get high-level system analytics & live provider balance
      */
     static async getStats(req, res) {
         const db = db_service_1.DatabaseService.getInstance();
-        const smm = smmfollows_service_1.SMMFollowsService.getInstance();
+        const forceRefresh = req.query.refresh === 'true';
         const users = db.getUsers();
         const orders = db.getOrders();
         const services = await db.getServicesAsync();
@@ -24,31 +26,38 @@ class AdminController {
         const estimatedProfit = totalRevenue - totalCost;
         const profitMargin = totalRevenue > 0 ? Number(((estimatedProfit / totalRevenue) * 100).toFixed(1)) : 0;
         const lossMakingServices = services.filter((s) => s.customRate < s.originalRate).length;
-        // Check live balances for all configured providers
+        // Check live balances for all configured providers (short 25s cache unless refresh=true)
         const providersList = db.getProviders();
         const providerService = provider_service_1.ProviderService.getInstance();
-        const providersWithBalance = await Promise.all(providersList.map(async (p) => {
-            try {
-                const bal = await providerService.getBalance(p.id);
-                return {
-                    id: p.id,
-                    name: p.name,
-                    status: 'CONNECTED',
-                    balance: bal.balance,
-                    currency: bal.currency,
-                };
-            }
-            catch (err) {
-                return {
-                    id: p.id,
-                    name: p.name,
-                    status: 'ERROR',
-                    balance: '0.00',
-                    currency: 'USD',
-                    error: err.message,
-                };
-            }
-        }));
+        let providersWithBalance;
+        if (!forceRefresh && cachedProviderBalances && Date.now() - cachedProviderBalances.at < PROVIDER_BALANCE_CACHE_MS) {
+            providersWithBalance = cachedProviderBalances.data;
+        }
+        else {
+            providersWithBalance = await Promise.all(providersList.map(async (p) => {
+                try {
+                    const bal = await providerService.getBalance(p.id);
+                    return {
+                        id: p.id,
+                        name: p.name,
+                        status: 'CONNECTED',
+                        balance: bal.balance,
+                        currency: bal.currency,
+                    };
+                }
+                catch (err) {
+                    return {
+                        id: p.id,
+                        name: p.name,
+                        status: 'ERROR',
+                        balance: '0.00',
+                        currency: 'USD',
+                        error: err.message,
+                    };
+                }
+            }));
+            cachedProviderBalances = { at: Date.now(), data: providersWithBalance };
+        }
         const totalProviderBalance = Number(providersWithBalance
             .reduce((sum, p) => sum + (parseFloat(p.balance) || 0), 0)
             .toFixed(3));
@@ -155,45 +164,13 @@ class AdminController {
      */
     static async getAllOrders(req, res) {
         const db = db_service_1.DatabaseService.getInstance();
-        const smm = smmfollows_service_1.SMMFollowsService.getInstance();
         let orders = db.getOrders();
-        const activeOrders = orders.filter((o) => o.externalOrderId && !['COMPLETED', 'CANCELED'].includes(o.status));
-        if (activeOrders.length > 0) {
-            try {
-                const providerService = provider_service_1.ProviderService.getInstance();
-                const byProvider = new Map();
-                for (const ord of activeOrders) {
-                    const pid = ord.provider || 'smmfollows';
-                    if (!byProvider.has(pid))
-                        byProvider.set(pid, []);
-                    byProvider.get(pid).push(ord);
-                }
-                for (const [pid, pOrders] of byProvider.entries()) {
-                    const extIds = pOrders.map((o) => o.externalOrderId);
-                    for (let i = 0; i < extIds.length; i += 50) {
-                        const chunk = extIds.slice(i, i + 50);
-                        const multiStatus = await providerService.getMultipleOrdersStatus(pid, chunk);
-                        if (multiStatus && typeof multiStatus === 'object') {
-                            for (const order of pOrders) {
-                                const extId = order.externalOrderId.toString();
-                                const statusRes = multiStatus[extId];
-                                if (statusRes && !statusRes.error && statusRes.status) {
-                                    const updated = await orders_controller_1.OrdersController.processOrderStatusUpdate(order, statusRes);
-                                    if (updated) {
-                                        const idx = orders.findIndex((o) => o.id === order.id);
-                                        if (idx !== -1) {
-                                            orders[idx] = updated;
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-            catch (err) {
-                console.warn('Auto live-sync active orders for admin warning:', err.message);
-            }
+        const forceSync = req.query.forceSync === 'true';
+        try {
+            orders = await orders_controller_1.OrdersController.syncActiveOrders(orders, forceSync);
+        }
+        catch (err) {
+            console.warn('Auto live-sync active orders for admin warning:', err.message);
         }
         res.json({ success: true, total: orders.length, orders });
     }
@@ -286,17 +263,35 @@ class AdminController {
         const rawKey = db.getSettingValue('smmfollows_api_key') || env_1.ENV.SMMFOLLOWS_API_KEY;
         const rawUrl = db.getSettingValue('smmfollows_api_url') || env_1.ENV.SMMFOLLOWS_API_URL;
         const markup = db.getSettingValue('default_markup_percent') || env_1.ENV.DEFAULT_MARKUP_PERCENT.toString();
-        const siteName = db.getSettingValue('site_name') || 'DigitalSMM';
         const bakongAccountId = db.getSettingValue('bakong_account_id') || env_1.ENV.BAKONG_ACCOUNT_ID;
         const bakongMerchantName = db.getSettingValue('bakong_merchant_name') || env_1.ENV.BAKONG_MERCHANT_NAME;
         const bakongMerchantCity = db.getSettingValue('bakong_merchant_city') || env_1.ENV.BAKONG_MERCHANT_CITY;
+        const botTokenRaw = db.getSettingValue('telegram_bot_token') || '';
+        const publicCfg = db.getPublicSiteConfig();
         res.json({
             success: true,
             settings: {
                 smmfollows_api_key_masked: encryption_service_1.EncryptionService.maskKey(rawKey),
                 smmfollows_api_url: rawUrl,
                 default_markup_percent: parseFloat(markup),
-                site_name: siteName,
+                site_name: publicCfg.siteName,
+                support_email: publicCfg.supportEmail,
+                support_hours: publicCfg.supportHours,
+                support_telegram: publicCfg.supportTelegram,
+                support_telegram_label: publicCfg.supportTelegramLabel,
+                admin_telegram: publicCfg.adminTelegram,
+                admin_telegram_label: publicCfg.adminTelegramLabel,
+                telegram_channel: publicCfg.telegramChannel,
+                announcement_enabled: publicCfg.announcementEnabled,
+                announcement_text: publicCfg.announcementText,
+                announcement_type: publicCfg.announcementType,
+                telegram_bot_token_masked: botTokenRaw ? encryption_service_1.EncryptionService.maskKey(botTokenRaw) : '',
+                telegram_bot_configured: Boolean(botTokenRaw),
+                telegram_admin_chat_id: db.getSettingValue('telegram_admin_chat_id') || '',
+                notify_on_order: db.getSettingValue('notify_on_order') !== 'false',
+                notify_on_deposit: db.getSettingValue('notify_on_deposit') !== 'false',
+                notify_on_ticket: db.getSettingValue('notify_on_ticket') !== 'false',
+                notify_on_order_error: db.getSettingValue('notify_on_order_error') !== 'false',
                 bakong_account_id: bakongAccountId,
                 bakong_merchant_name: bakongMerchantName,
                 bakong_merchant_city: bakongMerchantCity,
@@ -304,17 +299,15 @@ class AdminController {
         });
     }
     /**
-     * Update provider settings with AES-256-GCM encryption
+     * Update provider, branding, Telegram contact, and notification settings
      */
     static async updateSettings(req, res) {
         const db = db_service_1.DatabaseService.getInstance();
-        const { apiKey, apiUrl, defaultMarkupPercent, siteName, bakongAccountId, bakongMerchantName, bakongMerchantCity } = req.body;
-        if (apiKey) {
+        const { apiKey, apiUrl, defaultMarkupPercent, siteName, supportEmail, supportHours, supportTelegram, supportTelegramLabel, adminTelegram, adminTelegramLabel, telegramChannel, announcementEnabled, announcementText, announcementType, telegramBotToken, telegramAdminChatId, notifyOnOrder, notifyOnDeposit, notifyOnTicket, notifyOnOrderError, bakongAccountId, bakongMerchantName, bakongMerchantCity, } = req.body;
+        if (apiKey)
             await db.setSetting('smmfollows_api_key', apiKey.trim(), true);
-        }
-        if (apiUrl) {
+        if (apiUrl)
             await db.setSetting('smmfollows_api_url', apiUrl.trim(), false);
-        }
         // Keep providers['smmfollows'] synced when settings are updated
         if (apiKey || apiUrl) {
             const existingProv = db.getProviderById('smmfollows');
@@ -326,23 +319,107 @@ class AdminController {
                 isDefault: true,
             });
         }
-        if (defaultMarkupPercent !== undefined) {
+        if (defaultMarkupPercent !== undefined)
             await db.setSetting('default_markup_percent', defaultMarkupPercent.toString(), false);
+        if (siteName !== undefined)
+            await db.setSetting('site_name', String(siteName).trim(), false);
+        if (supportEmail !== undefined)
+            await db.setSetting('support_email', String(supportEmail).trim(), false);
+        if (supportHours !== undefined)
+            await db.setSetting('support_hours', String(supportHours).trim(), false);
+        if (supportTelegram !== undefined)
+            await db.setSetting('support_telegram', String(supportTelegram).trim(), false);
+        if (supportTelegramLabel !== undefined)
+            await db.setSetting('support_telegram_label', String(supportTelegramLabel).trim(), false);
+        if (adminTelegram !== undefined)
+            await db.setSetting('admin_telegram', String(adminTelegram).trim(), false);
+        if (adminTelegramLabel !== undefined)
+            await db.setSetting('admin_telegram_label', String(adminTelegramLabel).trim(), false);
+        if (telegramChannel !== undefined)
+            await db.setSetting('telegram_channel', String(telegramChannel).trim(), false);
+        if (announcementEnabled !== undefined)
+            await db.setSetting('announcement_enabled', String(Boolean(announcementEnabled)), false);
+        if (announcementText !== undefined)
+            await db.setSetting('announcement_text', String(announcementText).trim(), false);
+        if (announcementType !== undefined)
+            await db.setSetting('announcement_type', String(announcementType), false);
+        if (telegramBotToken !== undefined && String(telegramBotToken).trim() && !String(telegramBotToken).includes('...')) {
+            await db.setSetting('telegram_bot_token', String(telegramBotToken).trim(), true);
         }
-        if (siteName) {
-            await db.setSetting('site_name', siteName, false);
-        }
-        if (bakongAccountId) {
+        if (telegramAdminChatId !== undefined)
+            await db.setSetting('telegram_admin_chat_id', String(telegramAdminChatId).trim(), false);
+        if (notifyOnOrder !== undefined)
+            await db.setSetting('notify_on_order', String(Boolean(notifyOnOrder)), false);
+        if (notifyOnDeposit !== undefined)
+            await db.setSetting('notify_on_deposit', String(Boolean(notifyOnDeposit)), false);
+        if (notifyOnTicket !== undefined)
+            await db.setSetting('notify_on_ticket', String(Boolean(notifyOnTicket)), false);
+        if (notifyOnOrderError !== undefined)
+            await db.setSetting('notify_on_order_error', String(Boolean(notifyOnOrderError)), false);
+        if (bakongAccountId)
             await db.setSetting('bakong_account_id', bakongAccountId.trim(), false);
-        }
-        if (bakongMerchantName) {
+        if (bakongMerchantName)
             await db.setSetting('bakong_merchant_name', bakongMerchantName.trim(), false);
-        }
-        if (bakongMerchantCity) {
+        if (bakongMerchantCity)
             await db.setSetting('bakong_merchant_city', bakongMerchantCity.trim(), false);
+        await db.logAudit('SETTINGS_UPDATED', `Admin ${req.user?.username} updated site, Telegram, and notification settings`, req.ip || '127.0.0.1', req.user?.id, req.user?.username);
+        res.json({
+            success: true,
+            message: 'Settings saved securely!',
+            config: db.getPublicSiteConfig(),
+        });
+    }
+    /**
+     * Test Telegram Bot alert delivery
+     */
+    static async testTelegram(req, res) {
+        const { telegramBotToken, telegramAdminChatId } = req.body || {};
+        const siteName = db_service_1.DatabaseService.getInstance().getSettingValue('site_name') || 'DigitalSMM';
+        const overrideToken = telegramBotToken && !String(telegramBotToken).includes('...') ? String(telegramBotToken).trim() : undefined;
+        const overrideChatId = telegramAdminChatId ? String(telegramAdminChatId).trim() : undefined;
+        const result = await telegram_service_1.TelegramService.getInstance().sendMessage(`<b>✅ ${siteName} Telegram Alert Connected!</b>\nYour Admin notifications are working properly.`, overrideToken, overrideChatId);
+        if (!result.ok) {
+            res.status(400).json({ success: false, error: result.error || 'Failed to send Telegram test message' });
+            return;
         }
-        await db.logAudit('SETTINGS_UPDATED', `Admin ${req.user?.username} updated system/provider settings`, req.ip || '127.0.0.1', req.user?.id, req.user?.username);
-        res.json({ success: true, message: 'Settings saved and encrypted securely' });
+        res.json({ success: true, message: 'Test message sent to your Telegram successfully!' });
+    }
+    /**
+     * Manage Website Updates / Notification Feed
+     */
+    static async getNotifications(req, res) {
+        const db = db_service_1.DatabaseService.getInstance();
+        res.json({ success: true, notifications: db.getSiteNotifications() });
+    }
+    static async createNotification(req, res) {
+        const db = db_service_1.DatabaseService.getInstance();
+        const { title, message, type, link, isActive } = req.body;
+        if (!title || !message) {
+            res.status(400).json({ success: false, error: 'Title and message are required' });
+            return;
+        }
+        const item = await db.addSiteNotification({ title, message, type, link, isActive });
+        res.status(201).json({ success: true, message: 'Notification published!', notification: item });
+    }
+    static async updateNotification(req, res) {
+        const db = db_service_1.DatabaseService.getInstance();
+        const id = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
+        const updated = await db.updateSiteNotification(id, req.body);
+        if (!updated) {
+            res.status(404).json({ success: false, error: 'Notification not found' });
+            return;
+        }
+        res.json({ success: true, notification: updated });
+    }
+    static async deleteNotification(req, res) {
+        const db = db_service_1.DatabaseService.getInstance();
+        const id = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
+        const ok = await db.deleteSiteNotification(id);
+        if (!ok) {
+            res.status(404).json({ success: false, error: 'Notification not found' });
+            return;
+        }
+        res.json({ success: true, message: 'Notification removed' });
     }
     /**
      * Get security audit logs
@@ -411,6 +488,7 @@ class AdminController {
             status: status || 'active',
             isDefault: Boolean(isDefault),
         });
+        cachedProviderBalances = null;
         await db.logAudit('PROVIDER_ADDED', `Admin ${req.user?.username} added provider "${provider.name}" (${provider.apiUrl})`, req.ip || '127.0.0.1', req.user?.id, req.user?.username);
         const providerStatus = await AdminController.buildProviderStatus(provider);
         res.status(201).json({
@@ -441,6 +519,7 @@ class AdminController {
             status: status || existing.status,
             isDefault: isDefault !== undefined ? Boolean(isDefault) : existing.isDefault,
         });
+        cachedProviderBalances = null;
         await db.logAudit('PROVIDER_UPDATED', `Admin ${req.user?.username} updated provider "${updated.name}"`, req.ip || '127.0.0.1', req.user?.id, req.user?.username);
         const providerStatus = await AdminController.buildProviderStatus(updated);
         res.json({
@@ -463,6 +542,7 @@ class AdminController {
                 res.status(404).json({ success: false, error: 'Provider not found' });
                 return;
             }
+            cachedProviderBalances = null;
             await db.logAudit('PROVIDER_DELETED', `Admin ${req.user?.username} deleted provider "${id}"`, req.ip || '127.0.0.1', req.user?.id, req.user?.username);
             res.json({ success: true, message: `Provider deleted successfully` });
         }

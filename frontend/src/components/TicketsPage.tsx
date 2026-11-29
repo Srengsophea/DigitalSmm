@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
+import { useSiteConfig, toTelegramUrl, formatTelegramHandle } from '../context/SiteConfigContext';
 import { api } from '../services/api';
 import {
   Search,
@@ -16,6 +17,9 @@ import {
   Clock,
   MessageSquare,
   AlertCircle,
+  Send,
+  ShieldCheck,
+  Megaphone,
 } from 'lucide-react';
 
 interface TicketsPageProps {
@@ -25,7 +29,11 @@ interface TicketsPageProps {
 export const TicketsPage: React.FC<TicketsPageProps> = ({ openAuthModal }) => {
   const { user, isAuthenticated, showToast } = useAuth();
   const { theme } = useTheme();
+  const { config } = useSiteConfig();
   const isDark = theme === 'dark';
+  const supportTgUrl = toTelegramUrl(config.supportTelegram);
+  const adminTgUrl = toTelegramUrl(config.adminTelegram);
+  const channelTgUrl = toTelegramUrl(config.telegramChannel);
 
   // Form states
   const [selectedSubject, setSelectedSubject] = useState<string>('Orders');
@@ -258,6 +266,97 @@ export const TicketsPage: React.FC<TicketsPageProps> = ({ openAuthModal }) => {
     <div className="tickets-page-container">
       {/* ================= LEFT COLUMN: TICKET SUBMISSION CARD ================= */}
       <div className="card" style={{ padding: 24 }}>
+        {/* Direct Telegram Support & Admin Contact Banner */}
+        {(supportTgUrl || adminTgUrl || channelTgUrl) && (
+          <div
+            style={{
+              display: 'grid',
+              gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))',
+              gap: 10,
+              marginBottom: 18,
+            }}
+          >
+            {supportTgUrl && (
+              <a
+                href={supportTgUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 10,
+                  padding: '12px 14px',
+                  borderRadius: 10,
+                  background: isDark ? 'rgba(14, 165, 233, 0.14)' : '#eff6ff',
+                  border: `1px solid ${isDark ? 'rgba(56, 189, 248, 0.35)' : '#bfdbfe'}`,
+                  textDecoration: 'none',
+                  color: isDark ? '#e0f2fe' : '#0369a1',
+                }}
+              >
+                <div style={{ width: 34, height: 34, borderRadius: 8, background: '#0ea5e9', color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                  <Send size={16} />
+                </div>
+                <div>
+                  <div style={{ fontWeight: 800, fontSize: '0.84rem' }}>{config.supportTelegramLabel || 'Telegram Support'}</div>
+                  <div style={{ fontSize: '0.75rem', opacity: 0.85 }}>{formatTelegramHandle(config.supportTelegram)} · {config.supportHours}</div>
+                </div>
+              </a>
+            )}
+            {adminTgUrl && (
+              <a
+                href={adminTgUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 10,
+                  padding: '12px 14px',
+                  borderRadius: 10,
+                  background: isDark ? 'rgba(99, 102, 241, 0.14)' : '#eef2ff',
+                  border: `1px solid ${isDark ? 'rgba(129, 140, 248, 0.35)' : '#c7d2fe'}`,
+                  textDecoration: 'none',
+                  color: isDark ? '#e0e7ff' : '#4338ca',
+                }}
+              >
+                <div style={{ width: 34, height: 34, borderRadius: 8, background: '#6366f1', color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                  <ShieldCheck size={16} />
+                </div>
+                <div>
+                  <div style={{ fontWeight: 800, fontSize: '0.84rem' }}>{config.adminTelegramLabel || 'Contact Admin'}</div>
+                  <div style={{ fontSize: '0.75rem', opacity: 0.85 }}>{formatTelegramHandle(config.adminTelegram)}</div>
+                </div>
+              </a>
+            )}
+            {channelTgUrl && (
+              <a
+                href={channelTgUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 10,
+                  padding: '12px 14px',
+                  borderRadius: 10,
+                  background: isDark ? 'rgba(16, 185, 129, 0.14)' : '#ecfdf5',
+                  border: `1px solid ${isDark ? 'rgba(52, 211, 153, 0.35)' : '#a7f3d0'}`,
+                  textDecoration: 'none',
+                  color: isDark ? '#d1fae5' : '#047857',
+                }}
+              >
+                <div style={{ width: 34, height: 34, borderRadius: 8, background: '#10b981', color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                  <Megaphone size={16} />
+                </div>
+                <div>
+                  <div style={{ fontWeight: 800, fontSize: '0.84rem' }}>Updates Channel</div>
+                  <div style={{ fontSize: '0.75rem', opacity: 0.85 }}>{formatTelegramHandle(config.telegramChannel)}</div>
+                </div>
+              </a>
+            )}
+          </div>
+        )}
+
         {/* Warning Alert Banner matching Screenshot 1 */}
         <div className="ticket-alert-banner">
           <span>

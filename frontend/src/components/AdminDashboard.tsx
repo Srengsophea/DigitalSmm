@@ -2,6 +2,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { api } from '../services/api';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
+import { useSiteConfig } from '../context/SiteConfigContext';
 import {
   ShieldCheck,
   TrendingUp,
@@ -38,6 +39,9 @@ import {
   Trash2,
   Layers,
   Globe,
+  Send,
+  Bell,
+  Megaphone,
 } from 'lucide-react';
 import { ImportServicesModal } from './ImportServicesModal';
 
@@ -64,8 +68,9 @@ interface ServiceItem {
 export const AdminDashboard: React.FC = () => {
   const { showToast } = useAuth();
   const { theme } = useTheme();
+  const { refreshConfig } = useSiteConfig();
   const isDark = theme === 'dark';
-  const [activeTab, setActiveTab] = useState<'services' | 'margins' | 'users' | 'provider' | 'logs'>('services');
+  const [activeTab, setActiveTab] = useState<'services' | 'margins' | 'users' | 'provider' | 'telegram' | 'logs'>('services');
 
   // Stats & Data
   const [stats, setStats] = useState<any>(null);
@@ -133,23 +138,71 @@ export const AdminDashboard: React.FC = () => {
   const [editProvKey, setEditProvKey] = useState('');
   const [isUpdatingProvider, setIsUpdatingProvider] = useState(false);
 
+  // Telegram, Support Contact, Branding & Notifications Customization State
+  const [cfgSiteName, setCfgSiteName] = useState('DigitalSMM');
+  const [cfgSupportEmail, setCfgSupportEmail] = useState('contact@digitalsmm.site');
+  const [cfgSupportHours, setCfgSupportHours] = useState('24/7 Live Support');
+  const [cfgSupportTg, setCfgSupportTg] = useState('');
+  const [cfgSupportTgLabel, setCfgSupportTgLabel] = useState('Telegram Support');
+  const [cfgAdminTg, setCfgAdminTg] = useState('');
+  const [cfgAdminTgLabel, setCfgAdminTgLabel] = useState('Contact Admin');
+  const [cfgTgChannel, setCfgTgChannel] = useState('');
+  const [cfgAnnEnabled, setCfgAnnEnabled] = useState(false);
+  const [cfgAnnText, setCfgAnnText] = useState('');
+  const [cfgAnnType, setCfgAnnType] = useState<'info' | 'success' | 'warning' | 'promo'>('info');
+  const [cfgBotToken, setCfgBotToken] = useState('');
+  const [cfgChatId, setCfgChatId] = useState('');
+  const [cfgNotifyOrder, setCfgNotifyOrder] = useState(true);
+  const [cfgNotifyDeposit, setCfgNotifyDeposit] = useState(true);
+  const [cfgNotifyTicket, setCfgNotifyTicket] = useState(true);
+  const [cfgNotifyError, setCfgNotifyError] = useState(true);
+  const [isSavingSiteCfg, setIsSavingSiteCfg] = useState(false);
+  const [isTestingTg, setIsTestingTg] = useState(false);
+
+  // Website Updates / Notification Feed Manager
+  const [siteNotifications, setSiteNotifications] = useState<any[]>([]);
+  const [newNotifTitle, setNewNotifTitle] = useState('');
+  const [newNotifMsg, setNewNotifMsg] = useState('');
+  const [newNotifType, setNewNotifType] = useState<'update' | 'promo' | 'alert' | 'maintenance'>('update');
+  const [newNotifLink, setNewNotifLink] = useState('');
+  const [isPublishingNotif, setIsPublishingNotif] = useState(false);
+
   // 1. Fetch High Level Analytics & Settings
   const fetchStatsAndMeta = async () => {
     setIsLoadingStats(true);
     try {
-      const [statsRes, settingsRes, usersRes, auditRes, provRes] = await Promise.all([
+      const [statsRes, settingsRes, usersRes, auditRes, provRes, notifRes] = await Promise.all([
         api.admin.getStats().catch(() => null),
         api.admin.getSettings().catch(() => null),
         api.admin.getAllUsers().catch(() => null),
         api.admin.getAuditLogs().catch(() => null),
         api.admin.getProviders().catch(() => null),
+        api.admin.getNotifications().catch(() => null),
       ]);
 
       if (statsRes?.success) setStats(statsRes.stats);
       if (provRes?.success) setProvidersList(provRes.providers || []);
+      if (notifRes?.success) setSiteNotifications(notifRes.notifications || []);
       if (settingsRes?.success) {
-        setSettings(settingsRes.settings);
-        setNewApiUrl(settingsRes.settings.smmfollows_api_url || '');
+        const s = settingsRes.settings;
+        setSettings(s);
+        setNewApiUrl(s.smmfollows_api_url || '');
+        setCfgSiteName(s.site_name || 'DigitalSMM');
+        setCfgSupportEmail(s.support_email || 'contact@digitalsmm.site');
+        setCfgSupportHours(s.support_hours || '24/7 Live Support');
+        setCfgSupportTg(s.support_telegram || '');
+        setCfgSupportTgLabel(s.support_telegram_label || 'Telegram Support');
+        setCfgAdminTg(s.admin_telegram || '');
+        setCfgAdminTgLabel(s.admin_telegram_label || 'Contact Admin');
+        setCfgTgChannel(s.telegram_channel || '');
+        setCfgAnnEnabled(Boolean(s.announcement_enabled));
+        setCfgAnnText(s.announcement_text || '');
+        setCfgAnnType(s.announcement_type || 'info');
+        setCfgChatId(s.telegram_admin_chat_id || '');
+        setCfgNotifyOrder(s.notify_on_order !== false);
+        setCfgNotifyDeposit(s.notify_on_deposit !== false);
+        setCfgNotifyTicket(s.notify_on_ticket !== false);
+        setCfgNotifyError(s.notify_on_order_error !== false);
       }
       if (usersRes?.success) setUsers(usersRes.users || []);
       if (auditRes?.success) setAuditLogs(auditRes.logs || []);
@@ -628,6 +681,110 @@ export const AdminDashboard: React.FC = () => {
     }
   };
 
+  // Save Custom Site, Telegram Support, Admin Contact & Notification Settings
+  const handleSaveSiteAndTelegram = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setIsSavingSiteCfg(true);
+    try {
+      const payload: Record<string, any> = {
+        siteName: cfgSiteName.trim() || 'DigitalSMM',
+        supportEmail: cfgSupportEmail.trim(),
+        supportHours: cfgSupportHours.trim(),
+        supportTelegram: cfgSupportTg.trim(),
+        supportTelegramLabel: cfgSupportTgLabel.trim() || 'Telegram Support',
+        adminTelegram: cfgAdminTg.trim(),
+        adminTelegramLabel: cfgAdminTgLabel.trim() || 'Contact Admin',
+        telegramChannel: cfgTgChannel.trim(),
+        announcementEnabled: cfgAnnEnabled,
+        announcementText: cfgAnnText.trim(),
+        announcementType: cfgAnnType,
+        telegramAdminChatId: cfgChatId.trim(),
+        notifyOnOrder: cfgNotifyOrder,
+        notifyOnDeposit: cfgNotifyDeposit,
+        notifyOnTicket: cfgNotifyTicket,
+        notifyOnOrderError: cfgNotifyError,
+      };
+      if (cfgBotToken.trim()) {
+        payload.telegramBotToken = cfgBotToken.trim();
+      }
+      const res = await api.admin.updateSettings(payload);
+      if (res?.success) {
+        showToast('Telegram, support contacts & notification settings saved!', 'success');
+        setCfgBotToken('');
+        await Promise.all([fetchStatsAndMeta(), refreshConfig()]);
+      }
+    } catch (err: any) {
+      showToast(err.message || 'Failed to save customization settings', 'error');
+    } finally {
+      setIsSavingSiteCfg(false);
+    }
+  };
+
+  const handleTestTelegram = async () => {
+    setIsTestingTg(true);
+    try {
+      const res = await api.admin.testTelegram({
+        telegramBotToken: cfgBotToken.trim() || undefined,
+        telegramAdminChatId: cfgChatId.trim() || undefined,
+      });
+      if (res?.success) {
+        showToast(res.message || 'Test alert sent to Telegram!', 'success');
+      }
+    } catch (err: any) {
+      showToast(err.message || 'Telegram test failed', 'error');
+    } finally {
+      setIsTestingTg(false);
+    }
+  };
+
+  const handlePublishNotification = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newNotifTitle.trim() || !newNotifMsg.trim()) {
+      showToast('Enter both a title and message', 'error');
+      return;
+    }
+    setIsPublishingNotif(true);
+    try {
+      const res = await api.admin.createNotification({
+        title: newNotifTitle.trim(),
+        message: newNotifMsg.trim(),
+        type: newNotifType,
+        link: newNotifLink.trim() || undefined,
+        isActive: true,
+      });
+      if (res?.success) {
+        showToast('Website update notification published!', 'success');
+        setNewNotifTitle('');
+        setNewNotifMsg('');
+        setNewNotifLink('');
+        await Promise.all([fetchStatsAndMeta(), refreshConfig()]);
+      }
+    } catch (err: any) {
+      showToast(err.message || 'Failed to publish notification', 'error');
+    } finally {
+      setIsPublishingNotif(false);
+    }
+  };
+
+  const handleToggleNotifActive = async (notif: any) => {
+    try {
+      await api.admin.updateNotification(notif.id, { isActive: !notif.isActive });
+      await Promise.all([fetchStatsAndMeta(), refreshConfig()]);
+    } catch (err: any) {
+      showToast(err.message || 'Failed to update notification', 'error');
+    }
+  };
+
+  const handleDeleteNotif = async (id: string) => {
+    try {
+      await api.admin.deleteNotification(id);
+      showToast('Notification deleted', 'success');
+      await Promise.all([fetchStatsAndMeta(), refreshConfig()]);
+    } catch (err: any) {
+      showToast(err.message || 'Failed to delete notification', 'error');
+    }
+  };
+
   // Save Provider Key Settings
   const handleSaveSettings = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -910,6 +1067,14 @@ export const AdminDashboard: React.FC = () => {
         >
           <Lock size={16} />
           <span>Provider API & Security</span>
+        </button>
+
+        <button
+          className={`admin-tab-item ${activeTab === 'telegram' ? 'active' : ''}`}
+          onClick={() => setActiveTab('telegram')}
+        >
+          <Send size={16} />
+          <span>Telegram, Contact & Updates</span>
         </button>
 
         <button
@@ -1862,6 +2027,360 @@ export const AdminDashboard: React.FC = () => {
                     {isAddingProvider ? 'Connecting & Saving...' : 'Add & Connect Provider'}
                   </button>
                 </form>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* =========================================================================
+          TAB 4B: TELEGRAM SUPPORT, ADMIN CONTACT & WEBSITE NOTIFICATIONS
+          ========================================================================= */}
+      {activeTab === 'telegram' && (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 22 }}>
+          <form onSubmit={handleSaveSiteAndTelegram} style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(360px, 1fr))', gap: 20 }}>
+            {/* Card 1: Supporter & Admin Contact Telegram + Site Branding */}
+            <div className="admin-panel-card" style={{ margin: 0 }}>
+              <div className="admin-panel-header">
+                <h3><Send size={18} color="#0ea5e9" /> Supporter &amp; Admin Contact Telegram</h3>
+              </div>
+              <div className="admin-panel-body" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+                  <div>
+                    <label style={{ display: 'block', fontSize: '0.78rem', fontWeight: 700, marginBottom: 4, color: isDark ? '#cbd5e1' : '#334155' }}>
+                      Website Name
+                    </label>
+                    <input
+                      type="text"
+                      className="form-input"
+                      style={{ width: '100%', height: 38, padding: '6px 10px', borderRadius: 8, border: isDark ? '1px solid #334155' : '1px solid #cbd5e1' }}
+                      value={cfgSiteName}
+                      onChange={(e) => setCfgSiteName(e.target.value)}
+                      placeholder="DigitalSMM"
+                    />
+                  </div>
+                  <div>
+                    <label style={{ display: 'block', fontSize: '0.78rem', fontWeight: 700, marginBottom: 4, color: isDark ? '#cbd5e1' : '#334155' }}>
+                      Support Hours
+                    </label>
+                    <input
+                      type="text"
+                      className="form-input"
+                      style={{ width: '100%', height: 38, padding: '6px 10px', borderRadius: 8, border: isDark ? '1px solid #334155' : '1px solid #cbd5e1' }}
+                      value={cfgSupportHours}
+                      onChange={(e) => setCfgSupportHours(e.target.value)}
+                      placeholder="24/7 Live Support"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label style={{ display: 'block', fontSize: '0.78rem', fontWeight: 700, marginBottom: 4, color: isDark ? '#cbd5e1' : '#334155' }}>
+                    Support Email (Footer &amp; Help)
+                  </label>
+                  <input
+                    type="email"
+                    className="form-input"
+                    style={{ width: '100%', height: 38, padding: '6px 10px', borderRadius: 8, border: isDark ? '1px solid #334155' : '1px solid #cbd5e1' }}
+                    value={cfgSupportEmail}
+                    onChange={(e) => setCfgSupportEmail(e.target.value)}
+                    placeholder="contact@digitalsmm.site"
+                  />
+                </div>
+
+                <div style={{ display: 'grid', gridTemplateColumns: '1.3fr 1fr', gap: 10 }}>
+                  <div>
+                    <label style={{ display: 'block', fontSize: '0.78rem', fontWeight: 700, marginBottom: 4, color: isDark ? '#cbd5e1' : '#334155' }}>
+                      Supporter Telegram (@user or https://t.me/...)
+                    </label>
+                    <input
+                      type="text"
+                      className="form-input"
+                      style={{ width: '100%', height: 38, padding: '6px 10px', borderRadius: 8, border: isDark ? '1px solid #334155' : '1px solid #cbd5e1' }}
+                      value={cfgSupportTg}
+                      onChange={(e) => setCfgSupportTg(e.target.value)}
+                      placeholder="@digitalsmm_support"
+                    />
+                  </div>
+                  <div>
+                    <label style={{ display: 'block', fontSize: '0.78rem', fontWeight: 700, marginBottom: 4, color: isDark ? '#cbd5e1' : '#334155' }}>
+                      Button Label
+                    </label>
+                    <input
+                      type="text"
+                      className="form-input"
+                      style={{ width: '100%', height: 38, padding: '6px 10px', borderRadius: 8, border: isDark ? '1px solid #334155' : '1px solid #cbd5e1' }}
+                      value={cfgSupportTgLabel}
+                      onChange={(e) => setCfgSupportTgLabel(e.target.value)}
+                      placeholder="Telegram Support"
+                    />
+                  </div>
+                </div>
+
+                <div style={{ display: 'grid', gridTemplateColumns: '1.3fr 1fr', gap: 10 }}>
+                  <div>
+                    <label style={{ display: 'block', fontSize: '0.78rem', fontWeight: 700, marginBottom: 4, color: isDark ? '#cbd5e1' : '#334155' }}>
+                      Admin Contact Telegram (@user or https://t.me/...)
+                    </label>
+                    <input
+                      type="text"
+                      className="form-input"
+                      style={{ width: '100%', height: 38, padding: '6px 10px', borderRadius: 8, border: isDark ? '1px solid #334155' : '1px solid #cbd5e1' }}
+                      value={cfgAdminTg}
+                      onChange={(e) => setCfgAdminTg(e.target.value)}
+                      placeholder="@digitalsmm_admin"
+                    />
+                  </div>
+                  <div>
+                    <label style={{ display: 'block', fontSize: '0.78rem', fontWeight: 700, marginBottom: 4, color: isDark ? '#cbd5e1' : '#334155' }}>
+                      Button Label
+                    </label>
+                    <input
+                      type="text"
+                      className="form-input"
+                      style={{ width: '100%', height: 38, padding: '6px 10px', borderRadius: 8, border: isDark ? '1px solid #334155' : '1px solid #cbd5e1' }}
+                      value={cfgAdminTgLabel}
+                      onChange={(e) => setCfgAdminTgLabel(e.target.value)}
+                      placeholder="Contact Admin"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label style={{ display: 'block', fontSize: '0.78rem', fontWeight: 700, marginBottom: 4, color: isDark ? '#cbd5e1' : '#334155' }}>
+                    Official Telegram Updates Channel / Group
+                  </label>
+                  <input
+                    type="text"
+                    className="form-input"
+                    style={{ width: '100%', height: 38, padding: '6px 10px', borderRadius: 8, border: isDark ? '1px solid #334155' : '1px solid #cbd5e1' }}
+                    value={cfgTgChannel}
+                    onChange={(e) => setCfgTgChannel(e.target.value)}
+                    placeholder="https://t.me/digitalsmm_updates"
+                  />
+                </div>
+              </div>
+            </div>
+
+            {/* Card 2: Admin Telegram Bot Alerts & Top Announcement Banner */}
+            <div className="admin-panel-card" style={{ margin: 0 }}>
+              <div className="admin-panel-header">
+                <h3><Bell size={18} color="#8b5cf6" /> Telegram Bot Alerts &amp; Top Banner</h3>
+              </div>
+              <div className="admin-panel-body" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+                <div style={{ padding: 12, borderRadius: 10, background: isDark ? '#0f172a' : '#f8fafc', border: `1px solid ${isDark ? '#334155' : '#e2e8f0'}`, display: 'flex', flexDirection: 'column', gap: 10 }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <strong style={{ fontSize: '0.84rem', color: isDark ? '#f8fafc' : '#0f172a' }}>Live Top Announcement Bar</strong>
+                    <label className="admin-switch">
+                      <input type="checkbox" checked={cfgAnnEnabled} onChange={(e) => setCfgAnnEnabled(e.target.checked)} />
+                      <span className="admin-switch-slider"></span>
+                    </label>
+                  </div>
+                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 120px', gap: 8 }}>
+                    <input
+                      type="text"
+                      className="form-input"
+                      style={{ width: '100%', height: 36, padding: '4px 10px', borderRadius: 6, border: isDark ? '1px solid #334155' : '1px solid #cbd5e1', fontSize: '0.82rem' }}
+                      value={cfgAnnText}
+                      onChange={(e) => setCfgAnnText(e.target.value)}
+                      placeholder="New SMMPWR & TikTok services added! Instant start."
+                    />
+                    <select
+                      className="admin-select"
+                      style={{ height: 36 }}
+                      value={cfgAnnType}
+                      onChange={(e) => setCfgAnnType(e.target.value as any)}
+                    >
+                      <option value="info">Info (Blue)</option>
+                      <option value="success">Success (Green)</option>
+                      <option value="promo">Promo (Purple)</option>
+                      <option value="warning">Alert (Amber)</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div>
+                  <label style={{ display: 'block', fontSize: '0.78rem', fontWeight: 700, marginBottom: 4, color: isDark ? '#cbd5e1' : '#334155' }}>
+                    Telegram Bot Token {settings?.telegram_bot_configured ? `(Saved: ${settings.telegram_bot_token_masked})` : ''}
+                  </label>
+                  <input
+                    type="password"
+                    className="form-input"
+                    style={{ width: '100%', height: 38, padding: '6px 10px', borderRadius: 8, border: isDark ? '1px solid #334155' : '1px solid #cbd5e1' }}
+                    value={cfgBotToken}
+                    onChange={(e) => setCfgBotToken(e.target.value)}
+                    placeholder={settings?.telegram_bot_configured ? 'Leave blank to keep existing encrypted token' : '123456789:ABCdef... from @BotFather'}
+                  />
+                </div>
+
+                <div>
+                  <label style={{ display: 'block', fontSize: '0.78rem', fontWeight: 700, marginBottom: 4, color: isDark ? '#cbd5e1' : '#334155' }}>
+                    Admin Telegram Chat ID (for real-time notifications)
+                  </label>
+                  <input
+                    type="text"
+                    className="form-input"
+                    style={{ width: '100%', height: 38, padding: '6px 10px', borderRadius: 8, border: isDark ? '1px solid #334155' : '1px solid #cbd5e1' }}
+                    value={cfgChatId}
+                    onChange={(e) => setCfgChatId(e.target.value)}
+                    placeholder="e.g. 123456789 or -1001234567890"
+                  />
+                </div>
+
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, fontSize: '0.8rem' }}>
+                  <label style={{ display: 'flex', alignItems: 'center', gap: 6, cursor: 'pointer' }}>
+                    <input type="checkbox" checked={cfgNotifyOrder} onChange={(e) => setCfgNotifyOrder(e.target.checked)} />
+                    <span>New Orders</span>
+                  </label>
+                  <label style={{ display: 'flex', alignItems: 'center', gap: 6, cursor: 'pointer' }}>
+                    <input type="checkbox" checked={cfgNotifyDeposit} onChange={(e) => setCfgNotifyDeposit(e.target.checked)} />
+                    <span>Bakong / Deposits</span>
+                  </label>
+                  <label style={{ display: 'flex', alignItems: 'center', gap: 6, cursor: 'pointer' }}>
+                    <input type="checkbox" checked={cfgNotifyTicket} onChange={(e) => setCfgNotifyTicket(e.target.checked)} />
+                    <span>New Support Tickets</span>
+                  </label>
+                  <label style={{ display: 'flex', alignItems: 'center', gap: 6, cursor: 'pointer' }}>
+                    <input type="checkbox" checked={cfgNotifyError} onChange={(e) => setCfgNotifyError(e.target.checked)} />
+                    <span>Order Refunds / Errors</span>
+                  </label>
+                </div>
+
+                <div style={{ display: 'flex', gap: 8, marginTop: 6 }}>
+                  <button
+                    type="submit"
+                    className="btn-admin-primary"
+                    style={{ flex: 1, justifyContent: 'center' }}
+                    disabled={isSavingSiteCfg}
+                  >
+                    <ShieldCheck size={15} />
+                    {isSavingSiteCfg ? 'Saving...' : 'Save All Custom Settings'}
+                  </button>
+                  <button
+                    type="button"
+                    className="btn-admin-secondary"
+                    onClick={handleTestTelegram}
+                    disabled={isTestingTg}
+                    title="Send a test alert to your Telegram Bot"
+                  >
+                    <Send size={14} />
+                    {isTestingTg ? 'Sending...' : 'Test Bot'}
+                  </button>
+                </div>
+              </div>
+            </div>
+          </form>
+
+          {/* Website Updates & Notifications Feed Manager */}
+          <div className="admin-panel-card" style={{ margin: 0 }}>
+            <div className="admin-panel-header">
+              <div>
+                <h3><Megaphone size={18} color="#10b981" /> Website Notification Bell &amp; Updates Feed</h3>
+                <p>Publish news, new service updates, promos, or maintenance notices to every user&apos;s notification bell.</p>
+              </div>
+            </div>
+            <div className="admin-panel-body" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: 20 }}>
+              <form onSubmit={handlePublishNotification} style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 140px', gap: 8 }}>
+                  <input
+                    type="text"
+                    className="form-input"
+                    style={{ width: '100%', height: 38, padding: '6px 10px', borderRadius: 8, border: isDark ? '1px solid #334155' : '1px solid #cbd5e1' }}
+                    value={newNotifTitle}
+                    onChange={(e) => setNewNotifTitle(e.target.value)}
+                    placeholder="Update Title (e.g. New TikTok Instant Services!)"
+                    required
+                  />
+                  <select
+                    className="admin-select"
+                    value={newNotifType}
+                    onChange={(e) => setNewNotifType(e.target.value as any)}
+                  >
+                    <option value="update">Update</option>
+                    <option value="promo">Promo</option>
+                    <option value="alert">Alert</option>
+                    <option value="maintenance">Maintenance</option>
+                  </select>
+                </div>
+                <textarea
+                  className="form-input"
+                  rows={3}
+                  style={{ width: '100%', padding: '8px 10px', borderRadius: 8, border: isDark ? '1px solid #334155' : '1px solid #cbd5e1', resize: 'vertical' }}
+                  value={newNotifMsg}
+                  onChange={(e) => setNewNotifMsg(e.target.value)}
+                  placeholder="Write update details for your users..."
+                  required
+                />
+                <input
+                  type="url"
+                  className="form-input"
+                  style={{ width: '100%', height: 38, padding: '6px 10px', borderRadius: 8, border: isDark ? '1px solid #334155' : '1px solid #cbd5e1' }}
+                  value={newNotifLink}
+                  onChange={(e) => setNewNotifLink(e.target.value)}
+                  placeholder="Optional link (e.g. https://t.me/yourchannel)"
+                />
+                <button
+                  type="submit"
+                  className="btn-admin-primary"
+                  style={{ justifyContent: 'center', background: 'linear-gradient(135deg, #059669, #10b981)' }}
+                  disabled={isPublishingNotif}
+                >
+                  <Plus size={15} />
+                  {isPublishingNotif ? 'Publishing...' : 'Publish Website Notification'}
+                </button>
+              </form>
+
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 8, maxHeight: 260, overflowY: 'auto' }}>
+                {siteNotifications.length === 0 ? (
+                  <div style={{ padding: 20, textAlign: 'center', color: '#94a3b8', fontSize: '0.84rem', border: `1px dashed ${isDark ? '#334155' : '#cbd5e1'}`, borderRadius: 10 }}>
+                    No website notifications published yet. Use the form on the left to post your first update!
+                  </div>
+                ) : (
+                  siteNotifications.map((n) => (
+                    <div
+                      key={n.id}
+                      style={{
+                        padding: '10px 12px',
+                        borderRadius: 10,
+                        background: isDark ? '#0f172a' : '#f8fafc',
+                        border: `1px solid ${isDark ? '#334155' : '#e2e8f0'}`,
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        gap: 10,
+                        opacity: n.isActive ? 1 : 0.55,
+                      }}
+                    >
+                      <div style={{ flex: 1 }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 3 }}>
+                          <span style={{ fontSize: '0.68rem', fontWeight: 800, textTransform: 'uppercase', padding: '2px 6px', borderRadius: 4, background: isDark ? '#1e293b' : '#e0f2fe', color: '#0284c7' }}>
+                            {n.type}
+                          </span>
+                          <strong style={{ fontSize: '0.84rem', color: isDark ? '#f8fafc' : '#0f172a' }}>{n.title}</strong>
+                        </div>
+                        <div style={{ fontSize: '0.78rem', color: isDark ? '#cbd5e1' : '#475569' }}>{n.message}</div>
+                      </div>
+                      <div style={{ display: 'flex', alignItems: 'flex-start', gap: 4 }}>
+                        <button
+                          type="button"
+                          className="btn-admin-secondary btn-admin-sm"
+                          onClick={() => handleToggleNotifActive(n)}
+                          title={n.isActive ? 'Hide from users' : 'Show to users'}
+                        >
+                          {n.isActive ? <Eye size={13} /> : <EyeOff size={13} />}
+                        </button>
+                        <button
+                          type="button"
+                          className="btn-admin-secondary btn-admin-sm"
+                          onClick={() => handleDeleteNotif(n.id)}
+                          style={{ color: '#ef4444' }}
+                          title="Delete notification"
+                        >
+                          <Trash2 size={13} />
+                        </button>
+                      </div>
+                    </div>
+                  ))
+                )}
               </div>
             </div>
           </div>

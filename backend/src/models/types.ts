@@ -188,4 +188,29 @@ export interface PendingSignup {
   attempts: number;
 }
 
+export interface SiteNotification {
+  id: string;
+  title: string;
+  message: string;
+  type: 'update' | 'promo' | 'alert' | 'maintenance';
+  link?: string;
+  isActive: boolean;
+  createdAt: string;
+}
+
+export interface PublicSiteConfig {
+  siteName: string;
+  supportEmail: string;
+  supportHours: string;
+  supportTelegram: string;
+  supportTelegramLabel: string;
+  adminTelegram: string;
+  adminTelegramLabel: string;
+  telegramChannel: string;
+  announcementEnabled: boolean;
+  announcementText: string;
+  announcementType: 'info' | 'success' | 'warning' | 'promo';
+  notifications: SiteNotification[];
+}
+
 

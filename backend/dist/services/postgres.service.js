@@ -110,6 +110,7 @@ class PostgresService {
         username VARCHAR(64) NOT NULL,
         service_id VARCHAR(64) NOT NULL,
         external_service_id INT,
+        provider VARCHAR(64) DEFAULT 'smmfollows',
         external_order_id VARCHAR(64),
         service_name VARCHAR(255) NOT NULL,
         category VARCHAR(255) NOT NULL,
@@ -125,10 +126,16 @@ class PostgresService {
         remains INT,
         refill BOOLEAN DEFAULT FALSE,
         cancel BOOLEAN DEFAULT FALSE,
+        is_refunded BOOLEAN DEFAULT FALSE,
+        refund_amount NUMERIC(14, 4) DEFAULT 0,
         provider_response TEXT,
         created_at TIMESTAMPTZ DEFAULT NOW(),
         updated_at TIMESTAMPTZ DEFAULT NOW()
       );
+
+      ALTER TABLE orders ADD COLUMN IF NOT EXISTS provider VARCHAR(64) DEFAULT 'smmfollows';
+      ALTER TABLE orders ADD COLUMN IF NOT EXISTS is_refunded BOOLEAN DEFAULT FALSE;
+      ALTER TABLE orders ADD COLUMN IF NOT EXISTS refund_amount NUMERIC(14, 4) DEFAULT 0;
 
       CREATE TABLE IF NOT EXISTS transactions (
         id VARCHAR(64) PRIMARY KEY,
@@ -344,18 +351,26 @@ class PostgresService {
     }
     async createOrder(data) {
         const id = crypto_1.default.randomUUID();
+        const safeInt = (v) => {
+            if (v === undefined || v === null || v === '')
+                return null;
+            const n = parseInt(String(v), 10);
+            return isNaN(n) ? null : n;
+        };
         const res = await this.query(`INSERT INTO orders (
-        id, user_id, username, service_id, external_service_id, external_order_id,
+        id, user_id, username, service_id, external_service_id, provider, external_order_id,
         service_name, category, platform, link, quantity, rate_per_thousand,
-        charge, original_cost, profit, status, start_count, remains, refill, cancel, provider_response
+        charge, original_cost, profit, status, start_count, remains, refill, cancel,
+        is_refunded, refund_amount, provider_response
       ) VALUES (
-        $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21
+        $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24
       ) RETURNING *`, [
             id,
             data.userId,
             data.username,
             data.serviceId,
             data.externalServiceId || null,
+            data.provider || 'smmfollows',
             data.externalOrderId || null,
             data.serviceName,
             data.category,
@@ -367,10 +382,12 @@ class PostgresService {
             data.originalCost || 0,
             data.profit || 0,
             data.status || 'PROCESSING',
-            data.startCount || null,
-            data.remains || null,
+            safeInt(data.startCount),
+            safeInt(data.remains),
             Boolean(data.refill),
             Boolean(data.cancel),
+            Boolean(data.isRefunded),
+            data.refundAmount || 0,
             data.providerResponse || null,
         ]);
         return this.mapOrderFromDb(res.rows[0]);
@@ -381,6 +398,9 @@ class PostgresService {
             startCount: 'start_count',
             remains: 'remains',
             externalOrderId: 'external_order_id',
+            provider: 'provider',
+            isRefunded: 'is_refunded',
+            refundAmount: 'refund_amount',
             providerResponse: 'provider_response',
         };
         const setClauses = [];
@@ -388,9 +408,14 @@ class PostgresService {
         let paramIndex = 1;
         for (const [key, val] of Object.entries(updates)) {
             const col = fieldMap[key];
-            if (col) {
+            if (col && val !== undefined) {
+                let finalVal = val;
+                if (col === 'start_count' || col === 'remains') {
+                    const n = parseInt(String(val), 10);
+                    finalVal = isNaN(n) ? null : n;
+                }
                 setClauses.push(`${col} = $${paramIndex++}`);
-                values.push(val);
+                values.push(finalVal);
             }
         }
         if (setClauses.length === 0) {
@@ -511,6 +536,7 @@ class PostgresService {
             username: row.username,
             serviceId: row.service_id,
             externalServiceId: parseInt(row.external_service_id || '0', 10),
+            provider: row.provider || 'smmfollows',
             externalOrderId: row.external_order_id || undefined,
             serviceName: row.service_name,
             category: row.category,
@@ -526,6 +552,8 @@ class PostgresService {
             remains: row.remains !== null ? parseInt(row.remains, 10) : undefined,
             refill: Boolean(row.refill),
             cancel: Boolean(row.cancel),
+            isRefunded: Boolean(row.is_refunded),
+            refundAmount: parseFloat(row.refund_amount || '0'),
             providerResponse: row.provider_response || undefined,
             createdAt: row.created_at?.toISOString() || new Date().toISOString(),
             updatedAt: row.updated_at?.toISOString() || new Date().toISOString(),

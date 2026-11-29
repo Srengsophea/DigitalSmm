@@ -226,11 +226,13 @@ export const api = {
       });
       return handleResponse<any>(res);
     },
-    async getMyOrders(params?: { status?: string; platform?: string; search?: string }) {
+    async getMyOrders(params?: { status?: string; platform?: string; search?: string; forceSync?: boolean; sync?: boolean }) {
       const query = new URLSearchParams();
       if (params?.status && params.status !== 'ALL') query.append('status', params.status);
       if (params?.platform && params.platform !== 'ALL') query.append('platform', params.platform);
       if (params?.search) query.append('search', params.search);
+      if (params?.forceSync) query.append('forceSync', 'true');
+      if (params?.sync === false) query.append('sync', 'false');
 
       const res = await fetch(`${API_BASE}/orders/my-orders?${query.toString()}`, {
         headers: { ...getAuthHeader() },
@@ -471,7 +473,7 @@ export const api = {
       });
       return handleResponse<any>(res);
     },
-    async updateSettings(settings: { apiKey?: string; apiUrl?: string; defaultMarkupPercent?: number; siteName?: string }) {
+    async updateSettings(settings: Record<string, any>) {
       const res = await fetch(`${API_BASE}/admin/settings`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', ...getAuthHeader() },
@@ -479,10 +481,55 @@ export const api = {
       });
       return handleResponse<any>(res);
     },
+    async testTelegram(payload?: { telegramBotToken?: string; telegramAdminChatId?: string }) {
+      const res = await fetch(`${API_BASE}/admin/settings/test-telegram`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...getAuthHeader() },
+        body: JSON.stringify(payload || {}),
+      });
+      return handleResponse<any>(res);
+    },
+    async getNotifications() {
+      const res = await fetch(`${API_BASE}/admin/notifications`, {
+        headers: { ...getAuthHeader() },
+      });
+      return handleResponse<any>(res);
+    },
+    async createNotification(payload: { title: string; message: string; type?: string; link?: string; isActive?: boolean }) {
+      const res = await fetch(`${API_BASE}/admin/notifications`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...getAuthHeader() },
+        body: JSON.stringify(payload),
+      });
+      return handleResponse<any>(res);
+    },
+    async updateNotification(id: string, payload: Record<string, any>) {
+      const res = await fetch(`${API_BASE}/admin/notifications/${id}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json', ...getAuthHeader() },
+        body: JSON.stringify(payload),
+      });
+      return handleResponse<any>(res);
+    },
+    async deleteNotification(id: string) {
+      const res = await fetch(`${API_BASE}/admin/notifications/${id}`, {
+        method: 'DELETE',
+        headers: { ...getAuthHeader() },
+      });
+      return handleResponse<any>(res);
+    },
     async getAuditLogs() {
       const res = await fetch(`${API_BASE}/admin/audit-logs`, {
         headers: { ...getAuthHeader() },
       });
+      return handleResponse<any>(res);
+    },
+  },
+
+  // ================= PUBLIC SITE CONFIG =================
+  site: {
+    async getConfig() {
+      const res = await fetch(`${API_BASE}/site-config`);
       return handleResponse<any>(res);
     },
   },

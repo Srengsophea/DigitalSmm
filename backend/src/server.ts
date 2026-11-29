@@ -1,4 +1,5 @@
 import express, { Request, Response, NextFunction } from 'express';
+import zlib from 'zlib';
 import cors from 'cors';
 import helmet from 'helmet';
 import { ENV } from './config/env';
@@ -64,8 +65,49 @@ app.use(
 app.use(express.json({ limit: '500kb' }));
 app.use(express.urlencoded({ extended: true, limit: '500kb' }));
 
+// Lightweight Gzip response compression (cuts 7,500+ services payload by ~90% for instant load)
+app.use((req: Request, res: Response, next: NextFunction) => {
+  const acceptEnc = String(req.headers['accept-encoding'] || '');
+  if (!acceptEnc.includes('gzip') || req.method === 'HEAD') {
+    return next();
+  }
+  const origSend = res.send.bind(res);
+  res.send = ((body?: any): Response => {
+    if (res.headersSent || res.getHeader('Content-Encoding') || body == null) {
+      return origSend(body);
+    }
+    const buf = Buffer.isBuffer(body)
+      ? body
+      : typeof body === 'string'
+      ? Buffer.from(body, 'utf8')
+      : null;
+    if (!buf || buf.length < 1024) {
+      return origSend(body);
+    }
+    try {
+      const zipped = zlib.gzipSync(buf, { level: 6 });
+      res.setHeader('Content-Encoding', 'gzip');
+      res.setHeader('Vary', 'Accept-Encoding');
+      res.removeHeader('Content-Length');
+      return origSend(zipped);
+    } catch {
+      return origSend(body);
+    }
+  }) as any;
+  next();
+});
+
 // Apply rate limiting across general API
 app.use('/api', apiLimiter);
+
+// Public site configuration, Telegram support/admin links & updates notifications
+app.get('/api/site-config', (_req: Request, res: Response) => {
+  const db = DatabaseService.getInstance();
+  res.json({
+    success: true,
+    config: db.getPublicSiteConfig(),
+  });
+});
 
 // Register API Routes
 app.use('/api/auth', authRoutes);

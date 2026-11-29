@@ -15,6 +15,8 @@ import {
   PlatformType,
   Ticket,
   Provider,
+  SiteNotification,
+  PublicSiteConfig,
 } from '../models/types';
 import { EncryptionService } from './encryption.service';
 import { SMMFollowsService } from './smmfollows.service';
@@ -55,6 +57,7 @@ interface DatabaseSchema {
   providers?: Record<string, Provider>;
   auditLogs: AuditLog[];
   tickets: Ticket[];
+  siteNotifications?: SiteNotification[];
 }
 
 export class DatabaseService {
@@ -103,6 +106,7 @@ export class DatabaseService {
         if (!this.data.serviceOverrides) this.data.serviceOverrides = {};
         if (!this.data.providers) this.data.providers = {};
         if (!this.data.services) this.data.services = [];
+        if (!this.data.siteNotifications) this.data.siteNotifications = [];
       } catch (err) {
         console.error('Error loading database file, initializing clean DB:', err);
         this.seedDefaults();
@@ -308,6 +312,38 @@ export class DatabaseService {
         isEncrypted: false,
         updatedAt: new Date().toISOString(),
       };
+    }
+
+    const defaultSiteSettings: Record<string, string> = {
+      support_email: 'contact@digitalsmm.site',
+      support_hours: '24/7 Live Support',
+      support_telegram: '',
+      support_telegram_label: 'Telegram Support',
+      admin_telegram: '',
+      admin_telegram_label: 'Contact Admin',
+      telegram_channel: '',
+      announcement_enabled: 'false',
+      announcement_text: '',
+      announcement_type: 'info',
+      notify_on_order: 'true',
+      notify_on_deposit: 'true',
+      notify_on_ticket: 'true',
+      notify_on_order_error: 'true',
+    };
+
+    for (const [k, defVal] of Object.entries(defaultSiteSettings)) {
+      if (!this.data.settings[k]) {
+        this.data.settings[k] = {
+          key: k,
+          value: defVal,
+          isEncrypted: false,
+          updatedAt: new Date().toISOString(),
+        };
+      }
+    }
+
+    if (!this.data.siteNotifications) {
+      this.data.siteNotifications = [];
     }
 
     if (!this.data.providers) {
@@ -1372,6 +1408,82 @@ export class DatabaseService {
     this.data.tickets.unshift(newTicket);
     await this.persist();
     return newTicket;
+  }
+
+  // ================= PUBLIC SITE CONFIG & NOTIFICATIONS =================
+  public getSiteNotifications(): SiteNotification[] {
+    return [...(this.data.siteNotifications || [])].sort(
+      (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+    );
+  }
+
+  public async addSiteNotification(input: {
+    title: string;
+    message: string;
+    type?: 'update' | 'promo' | 'alert' | 'maintenance';
+    link?: string;
+    isActive?: boolean;
+  }): Promise<SiteNotification> {
+    if (!this.data.siteNotifications) this.data.siteNotifications = [];
+    const item: SiteNotification = {
+      id: crypto.randomUUID(),
+      title: input.title.trim(),
+      message: input.message.trim(),
+      type: input.type || 'update',
+      link: input.link?.trim() || undefined,
+      isActive: input.isActive !== undefined ? Boolean(input.isActive) : true,
+      createdAt: new Date().toISOString(),
+    };
+    this.data.siteNotifications.unshift(item);
+    await this.persist();
+    return item;
+  }
+
+  public async updateSiteNotification(
+    id: string,
+    updates: Partial<Omit<SiteNotification, 'id' | 'createdAt'>>
+  ): Promise<SiteNotification | null> {
+    if (!this.data.siteNotifications) return null;
+    const idx = this.data.siteNotifications.findIndex((n) => n.id === id);
+    if (idx === -1) return null;
+    const current = this.data.siteNotifications[idx];
+    this.data.siteNotifications[idx] = {
+      ...current,
+      ...(updates.title !== undefined ? { title: updates.title.trim() } : {}),
+      ...(updates.message !== undefined ? { message: updates.message.trim() } : {}),
+      ...(updates.type !== undefined ? { type: updates.type } : {}),
+      ...(updates.link !== undefined ? { link: updates.link.trim() || undefined } : {}),
+      ...(updates.isActive !== undefined ? { isActive: Boolean(updates.isActive) } : {}),
+    };
+    await this.persist();
+    return this.data.siteNotifications[idx];
+  }
+
+  public async deleteSiteNotification(id: string): Promise<boolean> {
+    if (!this.data.siteNotifications) return false;
+    const before = this.data.siteNotifications.length;
+    this.data.siteNotifications = this.data.siteNotifications.filter((n) => n.id !== id);
+    if (this.data.siteNotifications.length === before) return false;
+    await this.persist();
+    return true;
+  }
+
+  public getPublicSiteConfig(): PublicSiteConfig {
+    const annType = (this.getSettingValue('announcement_type') || 'info') as PublicSiteConfig['announcementType'];
+    return {
+      siteName: this.getSettingValue('site_name') || 'DigitalSMM',
+      supportEmail: this.getSettingValue('support_email') || 'contact@digitalsmm.site',
+      supportHours: this.getSettingValue('support_hours') || '24/7 Live Support',
+      supportTelegram: this.getSettingValue('support_telegram') || '',
+      supportTelegramLabel: this.getSettingValue('support_telegram_label') || 'Telegram Support',
+      adminTelegram: this.getSettingValue('admin_telegram') || '',
+      adminTelegramLabel: this.getSettingValue('admin_telegram_label') || 'Contact Admin',
+      telegramChannel: this.getSettingValue('telegram_channel') || '',
+      announcementEnabled: this.getSettingValue('announcement_enabled') === 'true',
+      announcementText: this.getSettingValue('announcement_text') || '',
+      announcementType: ['info', 'success', 'warning', 'promo'].includes(annType) ? annType : 'info',
+      notifications: this.getSiteNotifications().filter((n) => n.isActive),
+    };
   }
 }
 

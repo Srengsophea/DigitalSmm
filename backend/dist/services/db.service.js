@@ -86,6 +86,8 @@ class DatabaseService {
                     this.data.providers = {};
                 if (!this.data.services)
                     this.data.services = [];
+                if (!this.data.siteNotifications)
+                    this.data.siteNotifications = [];
             }
             catch (err) {
                 console.error('Error loading database file, initializing clean DB:', err);
@@ -276,6 +278,35 @@ class DatabaseService {
                 isEncrypted: false,
                 updatedAt: new Date().toISOString(),
             };
+        }
+        const defaultSiteSettings = {
+            support_email: 'contact@digitalsmm.site',
+            support_hours: '24/7 Live Support',
+            support_telegram: '',
+            support_telegram_label: 'Telegram Support',
+            admin_telegram: '',
+            admin_telegram_label: 'Contact Admin',
+            telegram_channel: '',
+            announcement_enabled: 'false',
+            announcement_text: '',
+            announcement_type: 'info',
+            notify_on_order: 'true',
+            notify_on_deposit: 'true',
+            notify_on_ticket: 'true',
+            notify_on_order_error: 'true',
+        };
+        for (const [k, defVal] of Object.entries(defaultSiteSettings)) {
+            if (!this.data.settings[k]) {
+                this.data.settings[k] = {
+                    key: k,
+                    value: defVal,
+                    isEncrypted: false,
+                    updatedAt: new Date().toISOString(),
+                };
+            }
+        }
+        if (!this.data.siteNotifications) {
+            this.data.siteNotifications = [];
         }
         if (!this.data.providers) {
             this.data.providers = {};
@@ -1210,6 +1241,71 @@ class DatabaseService {
         this.data.tickets.unshift(newTicket);
         await this.persist();
         return newTicket;
+    }
+    // ================= PUBLIC SITE CONFIG & NOTIFICATIONS =================
+    getSiteNotifications() {
+        return [...(this.data.siteNotifications || [])].sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+    }
+    async addSiteNotification(input) {
+        if (!this.data.siteNotifications)
+            this.data.siteNotifications = [];
+        const item = {
+            id: crypto_1.default.randomUUID(),
+            title: input.title.trim(),
+            message: input.message.trim(),
+            type: input.type || 'update',
+            link: input.link?.trim() || undefined,
+            isActive: input.isActive !== undefined ? Boolean(input.isActive) : true,
+            createdAt: new Date().toISOString(),
+        };
+        this.data.siteNotifications.unshift(item);
+        await this.persist();
+        return item;
+    }
+    async updateSiteNotification(id, updates) {
+        if (!this.data.siteNotifications)
+            return null;
+        const idx = this.data.siteNotifications.findIndex((n) => n.id === id);
+        if (idx === -1)
+            return null;
+        const current = this.data.siteNotifications[idx];
+        this.data.siteNotifications[idx] = {
+            ...current,
+            ...(updates.title !== undefined ? { title: updates.title.trim() } : {}),
+            ...(updates.message !== undefined ? { message: updates.message.trim() } : {}),
+            ...(updates.type !== undefined ? { type: updates.type } : {}),
+            ...(updates.link !== undefined ? { link: updates.link.trim() || undefined } : {}),
+            ...(updates.isActive !== undefined ? { isActive: Boolean(updates.isActive) } : {}),
+        };
+        await this.persist();
+        return this.data.siteNotifications[idx];
+    }
+    async deleteSiteNotification(id) {
+        if (!this.data.siteNotifications)
+            return false;
+        const before = this.data.siteNotifications.length;
+        this.data.siteNotifications = this.data.siteNotifications.filter((n) => n.id !== id);
+        if (this.data.siteNotifications.length === before)
+            return false;
+        await this.persist();
+        return true;
+    }
+    getPublicSiteConfig() {
+        const annType = (this.getSettingValue('announcement_type') || 'info');
+        return {
+            siteName: this.getSettingValue('site_name') || 'DigitalSMM',
+            supportEmail: this.getSettingValue('support_email') || 'contact@digitalsmm.site',
+            supportHours: this.getSettingValue('support_hours') || '24/7 Live Support',
+            supportTelegram: this.getSettingValue('support_telegram') || '',
+            supportTelegramLabel: this.getSettingValue('support_telegram_label') || 'Telegram Support',
+            adminTelegram: this.getSettingValue('admin_telegram') || '',
+            adminTelegramLabel: this.getSettingValue('admin_telegram_label') || 'Contact Admin',
+            telegramChannel: this.getSettingValue('telegram_channel') || '',
+            announcementEnabled: this.getSettingValue('announcement_enabled') === 'true',
+            announcementText: this.getSettingValue('announcement_text') || '',
+            announcementType: ['info', 'success', 'warning', 'promo'].includes(annType) ? annType : 'info',
+            notifications: this.getSiteNotifications().filter((n) => n.isActive),
+        };
     }
 }
 exports.DatabaseService = DatabaseService;

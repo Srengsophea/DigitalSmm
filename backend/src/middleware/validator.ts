@@ -107,8 +107,27 @@ export const updateIndividualServiceSchema = z.object({
   isActive: z.boolean().optional(),
 });
 
-export const updateProviderSettingsSchema = z.object({
-  apiKey: z.string().min(10, 'Provider API key is invalid').optional(),
-  apiUrl: z.string().url('Invalid API URL').optional(),
-  defaultMarkupPercent: z.number().min(0).max(1000).optional(),
-});
+export const updateProviderSettingsSchema = z
+  .object({
+    apiKey: z.string().min(10, 'Provider API key is invalid').optional(),
+    apiUrl: z.string().url('Invalid API URL').optional(),
+    defaultMarkupPercent: z.number().min(0).max(1000).optional(),
+    siteName: z.string().max(100).optional(),
+    supportEmail: z.string().max(120).optional(),
+    supportHours: z.string().max(100).optional(),
+    supportTelegram: z.string().max(200).optional(),
+    supportTelegramLabel: z.string().max(60).optional(),
+    adminTelegram: z.string().max(200).optional(),
+    adminTelegramLabel: z.string().max(60).optional(),
+    telegramChannel: z.string().max(200).optional(),
+    announcementEnabled: z.boolean().optional(),
+    announcementText: z.string().max(500).optional(),
+    announcementType: z.enum(['info', 'success', 'warning', 'promo']).optional(),
+    telegramBotToken: z.string().max(200).optional(),
+    telegramAdminChatId: z.string().max(100).optional(),
+    notifyOnOrder: z.boolean().optional(),
+    notifyOnDeposit: z.boolean().optional(),
+    notifyOnTicket: z.boolean().optional(),
+    notifyOnOrderError: z.boolean().optional(),
+  })
+  .passthrough();

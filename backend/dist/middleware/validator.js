@@ -97,8 +97,27 @@ exports.updateIndividualServiceSchema = zod_1.z.object({
     markupPercent: zod_1.z.number().min(0, 'Markup percent must be non-negative').optional(),
     isActive: zod_1.z.boolean().optional(),
 });
-exports.updateProviderSettingsSchema = zod_1.z.object({
+exports.updateProviderSettingsSchema = zod_1.z
+    .object({
     apiKey: zod_1.z.string().min(10, 'Provider API key is invalid').optional(),
     apiUrl: zod_1.z.string().url('Invalid API URL').optional(),
     defaultMarkupPercent: zod_1.z.number().min(0).max(1000).optional(),
-});
+    siteName: zod_1.z.string().max(100).optional(),
+    supportEmail: zod_1.z.string().max(120).optional(),
+    supportHours: zod_1.z.string().max(100).optional(),
+    supportTelegram: zod_1.z.string().max(200).optional(),
+    supportTelegramLabel: zod_1.z.string().max(60).optional(),
+    adminTelegram: zod_1.z.string().max(200).optional(),
+    adminTelegramLabel: zod_1.z.string().max(60).optional(),
+    telegramChannel: zod_1.z.string().max(200).optional(),
+    announcementEnabled: zod_1.z.boolean().optional(),
+    announcementText: zod_1.z.string().max(500).optional(),
+    announcementType: zod_1.z.enum(['info', 'success', 'warning', 'promo']).optional(),
+    telegramBotToken: zod_1.z.string().max(200).optional(),
+    telegramAdminChatId: zod_1.z.string().max(100).optional(),
+    notifyOnOrder: zod_1.z.boolean().optional(),
+    notifyOnDeposit: zod_1.z.boolean().optional(),
+    notifyOnTicket: zod_1.z.boolean().optional(),
+    notifyOnOrderError: zod_1.z.boolean().optional(),
+})
+    .passthrough();

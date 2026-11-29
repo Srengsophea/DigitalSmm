@@ -1,18 +1,14 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, lazy, Suspense } from 'react';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { ThemeProvider } from './context/ThemeContext';
+import { SiteConfigProvider, useSiteConfig, toTelegramUrl } from './context/SiteConfigContext';
 import { Sidebar } from './components/Sidebar';
 import { TopBar } from './components/TopBar';
+import { AnnouncementBar } from './components/AnnouncementBar';
 import { NewOrderView, PreselectedServiceData } from './components/NewOrderView';
 import { ServicesView } from './components/ServicesView';
-import { OrdersView } from './components/OrdersView';
 import { OrderItem } from './components/OrdersHistory';
-import { AddFundsKhqr } from './components/AddFundsKhqr';
-import { AdminDashboard } from './components/AdminDashboard';
-import { ApiDocs } from './components/ApiDocs';
-import { TicketsPage } from './components/TicketsPage';
 import { TermsView, FAQView, AffiliatesView } from './components/InfoViews';
-import { UserSettingsView } from './components/UserSettingsView';
 import { FooterBanner } from './components/FooterBanner';
 import { OrderModal } from './components/OrderModal';
 import { TicketModal } from './components/TicketModal';
@@ -24,12 +20,26 @@ import { PublicHomeView } from './components/PublicHomeView';
 import { PublicServicesView } from './components/PublicServicesView';
 import { api } from './services/api';
 import { ServiceItem } from './components/ServicesTable';
-import { Bell } from 'lucide-react';
+import { Bell, Send } from 'lucide-react';
 import { usePageSEO } from './utils/usePageSEO';
 import './styles/index.css';
 import './styles/components.css';
 import './styles/public.css';
 import './styles/admin.css';
+
+// Lazy-load heavy views (AdminDashboard, Orders export libraries, API Docs, Tickets, Wallet) for instant initial page load
+const OrdersView = lazy(() => import('./components/OrdersView').then((m) => ({ default: m.OrdersView })));
+const AddFundsKhqr = lazy(() => import('./components/AddFundsKhqr').then((m) => ({ default: m.AddFundsKhqr })));
+const AdminDashboard = lazy(() => import('./components/AdminDashboard').then((m) => ({ default: m.AdminDashboard })));
+const ApiDocs = lazy(() => import('./components/ApiDocs').then((m) => ({ default: m.ApiDocs })));
+const TicketsPage = lazy(() => import('./components/TicketsPage').then((m) => ({ default: m.TicketsPage })));
+const UserSettingsView = lazy(() => import('./components/UserSettingsView').then((m) => ({ default: m.UserSettingsView })));
+
+const PageLoader: React.FC = () => (
+  <div style={{ minHeight: 260, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+    <div style={{ width: 32, height: 32, border: '3px solid rgba(56, 189, 248, 0.25)', borderTopColor: '#0284c7', borderRadius: '50%', animation: 'spin 0.7s linear infinite' }} />
+  </div>
+);
 
 // =========================================================================
 // 1. AUTHENTICATED USER DASHBOARD LAYOUT (Image 2 - ONLY FOR LOGGED IN USERS)
@@ -45,7 +55,9 @@ const MainLayout: React.FC<MainLayoutProps> = ({
   activePageProp,
   onNavigate,
 }) => {
-  const { isAdmin, logout } = useAuth();
+  const { isAdmin } = useAuth();
+  const { config, unreadCount } = useSiteConfig();
+  const supportTgUrl = toTelegramUrl(config.supportTelegram);
   const [activePage, setActivePage] = useState<string>(activePageProp || initialPage);
   const [services, setServices] = useState<ServiceItem[]>([]);
   const [categories, setCategories] = useState<string[]>([]);
@@ -145,6 +157,7 @@ const MainLayout: React.FC<MainLayoutProps> = ({
 
       {/* 2. Main Content Wrapper */}
       <div className="main-wrapper">
+        <AnnouncementBar />
         {/* Top Stats Bar with User Profile & Portal Navigation */}
         <TopBar
           activePage={activePage}
@@ -159,87 +172,120 @@ const MainLayout: React.FC<MainLayoutProps> = ({
 
         {/* Content Body */}
         <main className="content-body">
-          {/* New Order View */}
-          {activePage === 'new-order' && (
-            <NewOrderView
-              services={services}
-              categories={categories}
-              initialTab="new-order"
-              preselectedService={preselectedService}
-              onClearPreselectedService={() => setPreselectedService(null)}
-              onOrderSuccess={() => handleNavPage('orders')}
-              openAuthModal={() => onNavigate('/login')}
-              openDepositModal={() => handleNavPage('add-funds')}
-            />
-          )}
+          <Suspense fallback={<PageLoader />}>
+            {/* New Order View */}
+            {activePage === 'new-order' && (
+              <NewOrderView
+                services={services}
+                categories={categories}
+                initialTab="new-order"
+                preselectedService={preselectedService}
+                onClearPreselectedService={() => setPreselectedService(null)}
+                onOrderSuccess={() => handleNavPage('orders')}
+                openAuthModal={() => onNavigate('/login')}
+                openDepositModal={() => handleNavPage('add-funds')}
+              />
+            )}
 
-          {/* Mass Order View */}
-          {activePage === 'mass-order' && (
-            <NewOrderView
-              services={services}
-              categories={categories}
-              initialTab="mass-order"
-              onOrderSuccess={() => handleNavPage('orders')}
-              openAuthModal={() => onNavigate('/login')}
-              openDepositModal={() => handleNavPage('add-funds')}
-            />
-          )}
+            {/* Mass Order View */}
+            {activePage === 'mass-order' && (
+              <NewOrderView
+                services={services}
+                categories={categories}
+                initialTab="mass-order"
+                onOrderSuccess={() => handleNavPage('orders')}
+                openAuthModal={() => onNavigate('/login')}
+                openDepositModal={() => handleNavPage('add-funds')}
+              />
+            )}
 
-          {/* Services View */}
-          {activePage === 'services' && (
-            <ServicesView
-              services={services}
-              categories={categories}
-              platforms={platforms}
-              isLoading={isLoadingServices}
-              onSelectService={(s) => setSelectedServiceForOrder(s)}
-            />
-          )}
+            {/* Services View */}
+            {activePage === 'services' && (
+              <ServicesView
+                services={services}
+                categories={categories}
+                platforms={platforms}
+                isLoading={isLoadingServices}
+                onSelectService={(s) => setSelectedServiceForOrder(s)}
+              />
+            )}
 
-          {/* Orders View */}
-          {activePage === 'orders' && (
-            <OrdersView onBuyService={handleBuyOrderServiceShortcut} />
-          )}
+            {/* Orders View */}
+            {activePage === 'orders' && (
+              <OrdersView onBuyService={handleBuyOrderServiceShortcut} />
+            )}
 
-          {/* Add Funds (Bakong KHQR) */}
-          {activePage === 'add-funds' && <AddFundsKhqr />}
+            {/* Add Funds (Bakong KHQR) */}
+            {activePage === 'add-funds' && <AddFundsKhqr />}
 
-          {/* FAQ */}
-          {activePage === 'faq' && <FAQView />}
+            {/* FAQ */}
+            {activePage === 'faq' && <FAQView />}
 
-          {/* API Reseller Docs */}
-          {activePage === 'api' && <ApiDocs onNavigate={onNavigate} />}
+            {/* API Reseller Docs */}
+            {activePage === 'api' && <ApiDocs onNavigate={onNavigate} />}
 
-          {/* Tickets Support Page */}
-          {activePage === 'tickets' && (
-            <TicketsPage openAuthModal={() => onNavigate('/login')} />
-          )}
+            {/* Tickets Support Page */}
+            {activePage === 'tickets' && (
+              <TicketsPage openAuthModal={() => onNavigate('/login')} />
+            )}
 
-          {/* Terms */}
-          {activePage === 'terms' && <TermsView />}
+            {/* Terms */}
+            {activePage === 'terms' && <TermsView />}
 
-          {/* Affiliates */}
-          {activePage === 'affiliates' && <AffiliatesView />}
+            {/* Affiliates */}
+            {activePage === 'affiliates' && <AffiliatesView />}
 
-          {/* Account Settings */}
-          {activePage === 'settings' && <UserSettingsView />}
+            {/* Account Settings */}
+            {activePage === 'settings' && <UserSettingsView />}
 
-          {/* Admin Control Center */}
-          {activePage === 'admin' && isAdmin && <AdminDashboard />}
+            {/* Admin Control Center */}
+            {activePage === 'admin' && isAdmin && <AdminDashboard />}
+          </Suspense>
         </main>
 
         {/* 3. Dark Navy Footer Banner */}
         <FooterBanner onOpenTicket={() => handleNavPage('tickets')} />
       </div>
 
-      {/* Floating Notification Bell Button */}
-      <button
-        className="floating-bell-btn"
-        title="Support & Notifications"
-        onClick={() => handleNavPage('tickets')}
-      >
-        <Bell size={20} />
-      </button>
+      {/* Floating Telegram Support & Notifications Quick Dock */}
+      {supportTgUrl ? (
+        <a
+          href={supportTgUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="floating-bell-btn"
+          title={`${config.supportTelegramLabel || 'Telegram Support'} (${config.supportHours})`}
+          style={{
+            background: 'linear-gradient(135deg, #0ea5e9, #0284c7)',
+            textDecoration: 'none',
+          }}
+        >
+          <Send size={20} />
+        </a>
+      ) : (
+        <button
+          className="floating-bell-btn"
+          title="Support & Notifications"
+          onClick={() => handleNavPage('tickets')}
+          style={{ position: 'fixed' }}
+        >
+          <Bell size={20} />
+          {unreadCount > 0 && (
+            <span
+              style={{
+                position: 'absolute',
+                top: -2,
+                right: -2,
+                width: 14,
+                height: 14,
+                borderRadius: '50%',
+                background: '#ef4444',
+                border: '2px solid #ffffff',
+              }}
+            />
+          )}
+        </button>
+      )}
 
       {/* Order Modal (for one-click order from Services table) */}
       <OrderModal
@@ -300,57 +346,80 @@ const PublicLayout: React.FC<PublicLayoutProps> = ({ currentPath, onNavigate }) 
 
   const activePage = currentPath.replace(/^\//, '') || 'home';
 
+  const { config } = useSiteConfig();
+  const supportTgUrl = toTelegramUrl(config.supportTelegram);
+
   return (
     <div className="public-layout-root">
+      <AnnouncementBar />
       {/* 1. Top Public Navbar with Home, Services, API, FAQ, Terms, Sign In, Sign Up */}
       <PublicNavbar activePage={activePage} onNavigate={onNavigate} />
 
       {/* 2. Main Public Content Body */}
       <main className="public-main-content">
-        {(activePage === 'home' || activePage === '') && (
-          <PublicHomeView
-            onExploreServices={() => onNavigate('/services')}
-            onSignUp={() => onNavigate('/signup')}
-            onSelectPlatform={(plat) => {
-              setSelectedPlatform(plat);
-              onNavigate('/services');
-            }}
-            selectedPlatform={selectedPlatform}
-          />
-        )}
+        <Suspense fallback={<PageLoader />}>
+          {(activePage === 'home' || activePage === '') && (
+            <PublicHomeView
+              onExploreServices={() => onNavigate('/services')}
+              onSignUp={() => onNavigate('/signup')}
+              onSelectPlatform={(plat) => {
+                setSelectedPlatform(plat);
+                onNavigate('/services');
+              }}
+              selectedPlatform={selectedPlatform}
+            />
+          )}
 
-        {activePage === 'services' && (
-          <PublicServicesView
-            services={services}
-            categories={categories}
-            platforms={platforms}
-            isLoading={isLoadingServices}
-            onSignUp={() => onNavigate('/signup')}
-            onSignIn={() => onNavigate('/login')}
-          />
-        )}
+          {activePage === 'services' && (
+            <PublicServicesView
+              services={services}
+              categories={categories}
+              platforms={platforms}
+              isLoading={isLoadingServices}
+              onSignUp={() => onNavigate('/signup')}
+              onSignIn={() => onNavigate('/login')}
+            />
+          )}
 
-        {activePage === 'api' && (
-          <div className="api-page-outer-container">
-            <ApiDocs onNavigate={onNavigate} />
-          </div>
-        )}
+          {activePage === 'api' && (
+            <div className="api-page-outer-container">
+              <ApiDocs onNavigate={onNavigate} />
+            </div>
+          )}
 
-        {activePage === 'faq' && (
-          <div style={{ maxWidth: 1000, margin: '30px auto', padding: '0 24px' }}>
-            <FAQView />
-          </div>
-        )}
+          {activePage === 'faq' && (
+            <div style={{ maxWidth: 1000, margin: '30px auto', padding: '0 24px' }}>
+              <FAQView />
+            </div>
+          )}
 
-        {activePage === 'terms' && (
-          <div style={{ maxWidth: 1000, margin: '30px auto', padding: '0 24px' }}>
-            <TermsView />
-          </div>
-        )}
+          {activePage === 'terms' && (
+            <div style={{ maxWidth: 1000, margin: '30px auto', padding: '0 24px' }}>
+              <TermsView />
+            </div>
+          )}
+        </Suspense>
       </main>
 
       {/* 3. Public Footer */}
       <FooterBanner onOpenTicket={() => onNavigate('/login')} />
+
+      {/* Public Floating Telegram Support */}
+      {supportTgUrl && (
+        <a
+          href={supportTgUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="floating-bell-btn"
+          title={config.supportTelegramLabel || 'Telegram Support'}
+          style={{
+            background: 'linear-gradient(135deg, #0ea5e9, #0284c7)',
+            textDecoration: 'none',
+          }}
+        >
+          <Send size={20} />
+        </a>
+      )}
     </div>
   );
 };
@@ -458,9 +527,11 @@ const RouterApp: React.FC = () => {
 export default function App() {
   return (
     <ThemeProvider>
-      <AuthProvider>
-        <RouterApp />
-      </AuthProvider>
+      <SiteConfigProvider>
+        <AuthProvider>
+          <RouterApp />
+        </AuthProvider>
+      </SiteConfigProvider>
     </ThemeProvider>
   );
 }

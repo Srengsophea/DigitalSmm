@@ -38,10 +38,10 @@ export const OrdersView: React.FC<OrdersViewProps> = ({ onBuyService }) => {
   const { user, showToast } = useAuth();
   const { theme } = useTheme();
   const isDark = theme === 'dark';
-  const [orders, setOrders] = useState<OrderItem[]>([]);
   const [allOrders, setAllOrders] = useState<OrderItem[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [actingOrderId, setActingOrderId] = useState<string | null>(null);
+  const [checkingOrderId, setCheckingOrderId] = useState<string | null>(null);
   const [copiedOrderId, setCopiedOrderId] = useState<string | null>(null);
   const [activeStatus, setActiveStatus] = useState<string>('All');
   const [searchInput, setSearchInput] = useState('');
@@ -58,32 +58,56 @@ export const OrdersView: React.FC<OrdersViewProps> = ({ onBuyService }) => {
     { label: 'Canceled', color: '#ef4444', isSolid: false },
   ];
 
-  const formatStatusForApi = (label: string) => {
-    if (!label || label.toLowerCase() === 'all') return undefined;
-    return label.toUpperCase().replace(/\s+/g, '_');
-  };
-
-  const fetchOrders = async () => {
+  // Single fast API fetch (no duplicate parallel provider sync)
+  const fetchOrders = async (forceSync = false) => {
     setIsLoading(true);
     try {
-      // 1. Fetch filtered view
-      const data = await api.orders.getMyOrders({
-        status: formatStatusForApi(activeStatus),
-        search: activeSearch.trim() || undefined,
-      });
+      const data = await api.orders.getMyOrders({ forceSync });
       if (data.success) {
-        setOrders(data.orders || []);
-      }
-
-      // 2. Fetch full unfiltered orders history for comprehensive lifetime spend & export all
-      const allData = await api.orders.getMyOrders({});
-      if (allData.success) {
-        setAllOrders(allData.orders || []);
+        setAllOrders(data.orders || []);
       }
     } catch (err: any) {
       showToast(err.message || 'Failed to load orders', 'error');
     } finally {
       setIsLoading(false);
+    }
+  };
+
+  // Instant 0ms client-side filtering when switching status tabs or searching
+  const orders = useMemo(() => {
+    let list = allOrders;
+    if (activeStatus && activeStatus.toLowerCase() !== 'all') {
+      const target = activeStatus.toUpperCase().replace(/\s+/g, '_');
+      list = list.filter((o) => String(o.status || '').toUpperCase().replace(/[\s-]+/g, '_') === target);
+    }
+    const q = (activeSearch || searchInput).toLowerCase().trim();
+    if (q) {
+      list = list.filter(
+        (o) =>
+          o.id.toLowerCase().includes(q) ||
+          o.serviceName.toLowerCase().includes(q) ||
+          o.link.toLowerCase().includes(q) ||
+          (o.externalOrderId && String(o.externalOrderId).includes(q))
+      );
+    }
+    return list;
+  }, [allOrders, activeStatus, activeSearch, searchInput]);
+
+  const handleCheckLiveStatus = async (order: OrderItem) => {
+    if (checkingOrderId === order.id) return;
+    setCheckingOrderId(order.id);
+    try {
+      const res = await api.orders.checkLiveStatus(order.id);
+      if (res.success && res.order) {
+        setAllOrders((prev) => prev.map((o) => (o.id === order.id ? { ...o, ...res.order } : o)));
+        showToast(`Order #${order.id.slice(0, 7)}: ${res.order.status}`, 'info');
+      } else {
+        showToast(res.error || 'Could not sync status', 'error');
+      }
+    } catch (err: any) {
+      showToast(err.message || 'Failed to check order status', 'error');
+    } finally {
+      setCheckingOrderId(null);
     }
   };
 
@@ -140,14 +164,28 @@ export const OrdersView: React.FC<OrdersViewProps> = ({ onBuyService }) => {
   };
 
   useEffect(() => {
-    fetchOrders();
-  }, [activeStatus, activeSearch]);
+    fetchOrders(false);
+  }, []);
+
+  // Auto-sync active orders smoothly every 30 seconds in the background
+  useEffect(() => {
+    const hasActive = allOrders.some((o) => !['COMPLETED', 'CANCELED'].includes(o.status));
+    if (!hasActive) return;
+    const timer = setInterval(() => {
+      api.orders
+        .getMyOrders({ forceSync: true })
+        .then((res) => {
+          if (res.success && res.orders) setAllOrders(res.orders);
+        })
+        .catch(() => {});
+    }, 30000);
+    return () => clearInterval(timer);
+  }, [allOrders]);
 
   // Calculate live spend metrics across all orders vs filtered view
   const lifetimeSpend = useMemo(() => {
-    const targetSet = allOrders.length > 0 ? allOrders : orders;
-    return calculateSpendSummary(targetSet);
-  }, [allOrders, orders]);
+    return calculateSpendSummary(allOrders);
+  }, [allOrders]);
 
   const currentViewSpend = useMemo(() => {
     return calculateSpendSummary(orders);
@@ -298,9 +336,9 @@ export const OrdersView: React.FC<OrdersViewProps> = ({ onBuyService }) => {
           </button>
           <button
             className="btn-search"
-            onClick={() => fetchOrders()}
+            onClick={() => fetchOrders(true)}
             disabled={isLoading}
-            title="Refresh orders & update live status"
+            title="Refresh orders & force live status sync"
             style={{
               backgroundColor: isDark ? '#2563eb' : '#162399',
               display: 'flex',
@@ -632,6 +670,32 @@ export const OrdersView: React.FC<OrdersViewProps> = ({ onBuyService }) => {
                           <ShoppingCart size={12} />
                           <span>Buy</span>
                         </button>
+
+                        {!['COMPLETED', 'CANCELED'].includes(order.status) && order.externalOrderId && (
+                          <button
+                            type="button"
+                            title="Check live status from provider"
+                            disabled={checkingOrderId === order.id}
+                            onClick={() => handleCheckLiveStatus(order)}
+                            style={{
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                              gap: 4,
+                              padding: '5px 8px',
+                              borderRadius: 6,
+                              background: isDark ? 'rgba(56, 189, 248, 0.14)' : '#eff6ff',
+                              color: isDark ? '#38bdf8' : '#0284c7',
+                              border: `1px solid ${isDark ? 'rgba(56, 189, 248, 0.35)' : '#bfdbfe'}`,
+                              fontSize: '0.76rem',
+                              fontWeight: 600,
+                              cursor: checkingOrderId === order.id ? 'not-allowed' : 'pointer',
+                            }}
+                          >
+                            <RefreshCw size={12} className={checkingOrderId === order.id ? 'spin' : ''} />
+                            <span>Sync</span>
+                          </button>
+                        )}
 
                         {order.refill && (order.status === 'COMPLETED' || order.status === 'PARTIAL') && (
                           <button

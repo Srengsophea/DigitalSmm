@@ -27,5 +27,10 @@ router.delete('/providers/:id', admin_controller_1.AdminController.deleteProvide
 router.get('/providers/:id/raw-services', admin_controller_1.AdminController.getProviderRawServices);
 router.get('/settings', admin_controller_1.AdminController.getSettings);
 router.post('/settings', (0, validator_1.validateBody)(validator_1.updateProviderSettingsSchema), admin_controller_1.AdminController.updateSettings);
+router.post('/settings/test-telegram', admin_controller_1.AdminController.testTelegram);
+router.get('/notifications', admin_controller_1.AdminController.getNotifications);
+router.post('/notifications', admin_controller_1.AdminController.createNotification);
+router.put('/notifications/:id', admin_controller_1.AdminController.updateNotification);
+router.delete('/notifications/:id', admin_controller_1.AdminController.deleteNotification);
 router.get('/audit-logs', admin_controller_1.AdminController.getAuditLogs);
 exports.default = router;

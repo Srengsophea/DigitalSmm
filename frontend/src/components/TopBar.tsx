@@ -1,6 +1,8 @@
 import React from 'react';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
+import { useSiteConfig, toTelegramUrl } from '../context/SiteConfigContext';
+import { NotificationBell } from './NotificationBell';
 import {
   User,
   Star,
@@ -15,6 +17,7 @@ import {
   LogIn,
   Menu,
   ShoppingBag,
+  Send,
 } from 'lucide-react';
 
 interface TopBarProps {
@@ -36,6 +39,8 @@ export const TopBar: React.FC<TopBarProps> = ({
 }) => {
   const { user, isAuthenticated, isAdmin, logout } = useAuth();
   const { theme, toggleTheme } = useTheme();
+  const { config } = useSiteConfig();
+  const supportTgUrl = toTelegramUrl(config.supportTelegram);
   const balance = user?.balance ?? 0;
   const spending = user?.totalSpent ?? 0;
   const totalOrders = user?.totalOrders ?? 0;
@@ -169,6 +174,36 @@ export const TopBar: React.FC<TopBarProps> = ({
 
       {/* Top Bar Right Actions */}
       <div className="topbar-actions" style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+        {/* Direct Telegram Support Pill (when configured by Admin) */}
+        {supportTgUrl && (
+          <a
+            href={supportTgUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            title={`${config.supportTelegramLabel || 'Telegram Support'} (${config.supportHours})`}
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 6,
+              padding: '6px 12px',
+              borderRadius: 999,
+              background: 'linear-gradient(135deg, #0ea5e9, #0284c7)',
+              color: '#ffffff',
+              fontSize: '0.78rem',
+              fontWeight: 700,
+              textDecoration: 'none',
+              boxShadow: '0 2px 8px rgba(14, 165, 233, 0.3)',
+              whiteSpace: 'nowrap',
+            }}
+          >
+            <Send size={13} />
+            <span>{config.supportTelegramLabel || 'Support'}</span>
+          </a>
+        )}
+
+        {/* Notifications & Updates Bell */}
+        <NotificationBell />
+
         {/* Admin Center Button (ONLY shown to authenticated admins) */}
         {isAdmin && (
           <button

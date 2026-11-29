@@ -2,6 +2,7 @@
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.TicketsController = void 0;
 const db_service_1 = require("../services/db.service");
+const telegram_service_1 = require("../services/telegram.service");
 class TicketsController {
     static async getMyTickets(req, res) {
         if (!req.user) {
@@ -46,6 +47,14 @@ class TicketsController {
             status: 'New',
         });
         await db.logAudit('TICKET_CREATED', `Ticket #${newTicket.ticketNumber} created by ${req.user.username}: ${subjectType}`, req.ip || '127.0.0.1', req.user.id, req.user.username);
+        telegram_service_1.TelegramService.getInstance().notifyNewTicket({
+            ticketNumber: newTicket.ticketNumber,
+            username: req.user.username,
+            subjectType: subjectType || 'Orders',
+            subType,
+            orderIds: orderIds?.trim(),
+            message: message.trim(),
+        });
         res.status(201).json({
             success: true,
             message: `Ticket #${newTicket.ticketNumber} submitted successfully!`,
