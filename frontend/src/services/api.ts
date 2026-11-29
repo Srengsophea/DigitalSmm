@@ -417,8 +417,11 @@ export const api = {
     },
     async deleteServicesByFilter(filters: {
       provider?: string;
+      providers?: string[];
       category?: string;
+      categories?: string[];
       platform?: string;
+      platforms?: string[];
       status?: 'all' | 'active' | 'disabled' | 'loss';
       search?: string;
       all?: boolean;

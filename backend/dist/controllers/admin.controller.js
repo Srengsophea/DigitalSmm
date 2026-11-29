@@ -649,8 +649,14 @@ class AdminController {
      */
     static async deleteServicesByFilter(req, res) {
         const db = db_service_1.DatabaseService.getInstance();
-        const { provider, category, platform, status, search, all } = req.body || {};
+        const { provider, providers, category, categories, platform, platforms, status, search, all } = req.body || {};
+        const hasProviders = Array.isArray(providers) && providers.length > 0;
+        const hasCategories = Array.isArray(categories) && categories.length > 0;
+        const hasPlatforms = Array.isArray(platforms) && platforms.length > 0;
         const hasCriterion = Boolean(all) ||
+            hasProviders ||
+            hasCategories ||
+            hasPlatforms ||
             (provider && provider !== 'All') ||
             (category && category !== 'All') ||
             (platform && platform !== 'All') ||
@@ -665,8 +671,11 @@ class AdminController {
         }
         const count = await db.deleteServicesByFilter({
             provider,
+            providers,
             category,
+            categories,
             platform,
+            platforms,
             status,
             search,
             all: Boolean(all),
@@ -674,11 +683,17 @@ class AdminController {
         const summaryParts = [];
         if (all)
             summaryParts.push('ALL services');
-        if (provider && provider !== 'All')
+        if (hasProviders)
+            summaryParts.push(`providers=${providers.join(',')}`);
+        else if (provider && provider !== 'All')
             summaryParts.push(`provider=${provider}`);
-        if (category && category !== 'All')
+        if (hasCategories)
+            summaryParts.push(`categories=${categories.length} selected`);
+        else if (category && category !== 'All')
             summaryParts.push(`category="${category}"`);
-        if (platform && platform !== 'All')
+        if (hasPlatforms)
+            summaryParts.push(`platforms=${platforms.join(',')}`);
+        else if (platform && platform !== 'All')
             summaryParts.push(`platform=${platform}`);
         if (status && status !== 'all')
             summaryParts.push(`status=${status}`);

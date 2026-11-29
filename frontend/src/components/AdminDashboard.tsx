@@ -88,10 +88,12 @@ export const AdminDashboard: React.FC = () => {
   const [isSyncing, setIsSyncing] = useState(false);
   const [isImportModalOpen, setIsImportModalOpen] = useState(false);
   const [isRemoveModalOpen, setIsRemoveModalOpen] = useState(false);
-  const [removeMode, setRemoveMode] = useState<'provider' | 'category' | 'platform' | 'other'>('provider');
+  const [removeMode, setRemoveMode] = useState<'provider' | 'category' | 'platform' | 'other'>('category');
   const [removeProvider, setRemoveProvider] = useState<string>('All');
-  const [removeCategory, setRemoveCategory] = useState<string>('All');
-  const [removePlatform, setRemovePlatform] = useState<string>('All');
+  const [selectedRemoveProviders, setSelectedRemoveProviders] = useState<string[]>([]);
+  const [selectedRemoveCategories, setSelectedRemoveCategories] = useState<string[]>([]);
+  const [selectedRemovePlatforms, setSelectedRemovePlatforms] = useState<string[]>([]);
+  const [removeListSearch, setRemoveListSearch] = useState<string>('');
   const [removeOtherType, setRemoveOtherType] = useState<'disabled' | 'loss' | 'keyword' | 'all'>('disabled');
   const [removeKeyword, setRemoveKeyword] = useState<string>('');
   const [isRemovingByFilter, setIsRemovingByFilter] = useState(false);
@@ -606,23 +608,26 @@ export const AdminDashboard: React.FC = () => {
 
   const removeModalMatches = useMemo(() => {
     if (removeMode === 'provider') {
-      if (!removeProvider || removeProvider === 'All') return [];
-      return services.filter((s) => (s.provider || 'smmfollows').toLowerCase() === removeProvider.toLowerCase());
+      if (selectedRemoveProviders.length === 0) return [];
+      const pSet = new Set(selectedRemoveProviders.map((p) => p.toLowerCase()));
+      return services.filter((s) => pSet.has((s.provider || 'smmfollows').toLowerCase()));
     }
     if (removeMode === 'category') {
-      if (!removeCategory || removeCategory === 'All') return [];
+      if (selectedRemoveCategories.length === 0) return [];
+      const cSet = new Set(selectedRemoveCategories.map((c) => c.toLowerCase()));
       return services.filter(
         (s) =>
           (removeProvider === 'All' || (s.provider || 'smmfollows').toLowerCase() === removeProvider.toLowerCase()) &&
-          (s.category || '').toLowerCase() === removeCategory.toLowerCase()
+          cSet.has((s.category || '').toLowerCase())
       );
     }
     if (removeMode === 'platform') {
-      if (!removePlatform || removePlatform === 'All') return [];
+      if (selectedRemovePlatforms.length === 0) return [];
+      const plSet = new Set(selectedRemovePlatforms.map((p) => p.toLowerCase()));
       return services.filter(
         (s) =>
           (removeProvider === 'All' || (s.provider || 'smmfollows').toLowerCase() === removeProvider.toLowerCase()) &&
-          (s.platform || '').toLowerCase() === removePlatform.toLowerCase()
+          plSet.has((s.platform || '').toLowerCase())
       );
     }
     // other mode
@@ -640,7 +645,7 @@ export const AdminDashboard: React.FC = () => {
       }
       return false;
     });
-  }, [services, removeMode, removeProvider, removeCategory, removePlatform, removeOtherType, removeKeyword]);
+  }, [services, removeMode, removeProvider, selectedRemoveProviders, selectedRemoveCategories, selectedRemovePlatforms, removeOtherType, removeKeyword]);
 
   const removeModalCategories = useMemo(() => {
     const map = new Map<string, number>();
@@ -665,6 +670,18 @@ export const AdminDashboard: React.FC = () => {
     });
     return Array.from(map.entries()).sort((a, b) => a[0].localeCompare(b[0]));
   }, [services, removeProvider]);
+
+  const filteredRemoveCategories = useMemo(() => {
+    const q = removeListSearch.trim().toLowerCase();
+    if (!q) return removeModalCategories;
+    return removeModalCategories.filter(([cat]) => cat.toLowerCase().includes(q));
+  }, [removeModalCategories, removeListSearch]);
+
+  const filteredRemovePlatforms = useMemo(() => {
+    const q = removeListSearch.trim().toLowerCase();
+    if (!q) return removeModalPlatforms;
+    return removeModalPlatforms.filter(([plat]) => plat.toLowerCase().includes(q));
+  }, [removeModalPlatforms, removeListSearch]);
 
   const providerCounts = useMemo(() => {
     const map = new Map<string, number>();
@@ -733,11 +750,11 @@ export const AdminDashboard: React.FC = () => {
 
     const label =
       removeMode === 'provider'
-        ? `ALL ${removeModalMatches.length.toLocaleString()} services from provider ${removeProvider.toUpperCase()}`
+        ? `ALL ${removeModalMatches.length.toLocaleString()} services across ${selectedRemoveProviders.length} selected provider(s)`
         : removeMode === 'category'
-        ? `ALL ${removeModalMatches.length.toLocaleString()} services in category "${removeCategory}"`
+        ? `ALL ${removeModalMatches.length.toLocaleString()} services across ${selectedRemoveCategories.length} selected categor${selectedRemoveCategories.length === 1 ? 'y' : 'ies'}`
         : removeMode === 'platform'
-        ? `ALL ${removeModalMatches.length.toLocaleString()} ${removePlatform} services`
+        ? `ALL ${removeModalMatches.length.toLocaleString()} services across ${selectedRemovePlatforms.length} selected platform(s)`
         : `${removeModalMatches.length.toLocaleString()} matching services (${removeOtherType})`;
 
     if (!window.confirm(`Are you sure you want to permanently remove ${label}?`)) {
@@ -750,18 +767,22 @@ export const AdminDashboard: React.FC = () => {
     }
 
     const payload: any = {};
-    if (removeProvider !== 'All') payload.provider = removeProvider;
-    if (removeMode === 'category') payload.category = removeCategory;
-    if (removeMode === 'platform') payload.platform = removePlatform;
-    if (removeMode === 'other') {
-      if (removeOtherType === 'all') {
-        if (removeProvider === 'All') payload.all = true;
-      } else if (removeOtherType === 'disabled') {
-        payload.status = 'disabled';
-      } else if (removeOtherType === 'loss') {
-        payload.status = 'loss';
-      } else if (removeOtherType === 'keyword') {
-        payload.search = removeKeyword.trim();
+    if (removeMode === 'provider') {
+      payload.providers = selectedRemoveProviders;
+    } else {
+      if (removeProvider !== 'All') payload.provider = removeProvider;
+      if (removeMode === 'category') payload.categories = selectedRemoveCategories;
+      if (removeMode === 'platform') payload.platforms = selectedRemovePlatforms;
+      if (removeMode === 'other') {
+        if (removeOtherType === 'all') {
+          if (removeProvider === 'All') payload.all = true;
+        } else if (removeOtherType === 'disabled') {
+          payload.status = 'disabled';
+        } else if (removeOtherType === 'loss') {
+          payload.status = 'loss';
+        } else if (removeOtherType === 'keyword') {
+          payload.search = removeKeyword.trim();
+        }
       }
     }
 
@@ -1451,11 +1472,12 @@ export const AdminDashboard: React.FC = () => {
                 type="button"
                 className="btn-admin-secondary btn-admin-sm"
                 onClick={() => {
-                  const defaultProv = allProviderOptions[0]?.id || 'All';
-                  setRemoveMode('provider');
-                  setRemoveProvider(defaultProv);
-                  setRemoveCategory('All');
-                  setRemovePlatform('All');
+                  setRemoveMode('category');
+                  setRemoveProvider('All');
+                  setSelectedRemoveProviders([]);
+                  setSelectedRemoveCategories([]);
+                  setSelectedRemovePlatforms([]);
+                  setRemoveListSearch('');
                   setRemoveOtherType('disabled');
                   setRemoveKeyword('');
                   setIsRemoveModalOpen(true);
@@ -3348,9 +3370,7 @@ export const AdminDashboard: React.FC = () => {
                       type="button"
                       onClick={() => {
                         setRemoveMode(tab.id as any);
-                        if (tab.id === 'provider' && removeProvider === 'All') {
-                          setRemoveProvider(allProviderOptions[0]?.id || 'All');
-                        }
+                        setRemoveListSearch('');
                       }}
                       style={{
                         padding: '9px 10px',
@@ -3379,78 +3399,314 @@ export const AdminDashboard: React.FC = () => {
                 })}
               </div>
 
-              {/* Provider Selector (always shown as scope, required in provider mode) */}
-              <div>
-                <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 700, marginBottom: 6, color: isDark ? '#cbd5e1' : '#334155' }}>
-                  {removeMode === 'provider' ? 'Select Provider to Remove' : 'Filter by Provider (Optional)'}
-                </label>
-                <select
-                  className="admin-select"
-                  value={removeProvider}
-                  onChange={(e) => {
-                    setRemoveProvider(e.target.value);
-                    setRemoveCategory('All');
-                    setRemovePlatform('All');
-                  }}
-                  style={{ width: '100%' }}
-                >
-                  {removeMode !== 'provider' && (
-                    <option value="All">All Providers ({services.length.toLocaleString()} services)</option>
-                  )}
-                  {allProviderOptions.map((pr) => {
-                    const cnt = providerCounts.get(pr.id.toLowerCase()) || 0;
-                    return (
-                      <option key={pr.id} value={pr.id}>
-                        {pr.name} ({pr.id.toUpperCase()}) — {cnt.toLocaleString()} services
-                      </option>
-                    );
-                  })}
-                </select>
-              </div>
-
-              {/* Category Mode */}
-              {removeMode === 'category' && (
+              {/* Provider Scope Dropdown (for Category, Platform, Other modes) */}
+              {removeMode !== 'provider' && (
                 <div>
                   <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 700, marginBottom: 6, color: isDark ? '#cbd5e1' : '#334155' }}>
-                    Select Category to Remove
+                    Filter by Provider (Optional)
                   </label>
                   <select
                     className="admin-select"
-                    value={removeCategory}
-                    onChange={(e) => setRemoveCategory(e.target.value)}
+                    value={removeProvider}
+                    onChange={(e) => {
+                      setRemoveProvider(e.target.value);
+                      setSelectedRemoveCategories([]);
+                      setSelectedRemovePlatforms([]);
+                    }}
                     style={{ width: '100%' }}
-                    required
                   >
-                    <option value="All">-- Choose Category ({removeModalCategories.length}) --</option>
-                    {removeModalCategories.map(([cat, cnt]) => (
-                      <option key={cat} value={cat}>
-                        {cat} ({cnt.toLocaleString()})
-                      </option>
-                    ))}
+                    <option value="All">All Providers ({services.length.toLocaleString()} services)</option>
+                    {allProviderOptions.map((pr) => {
+                      const cnt = providerCounts.get(pr.id.toLowerCase()) || 0;
+                      return (
+                        <option key={pr.id} value={pr.id}>
+                          {pr.name} ({pr.id.toUpperCase()}) — {cnt.toLocaleString()} services
+                        </option>
+                      );
+                    })}
                   </select>
                 </div>
               )}
 
-              {/* Platform Mode */}
+              {/* Provider Multi-Select Checkboxes */}
+              {removeMode === 'provider' && (
+                <div>
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}>
+                    <label style={{ fontSize: '0.8rem', fontWeight: 700, color: isDark ? '#cbd5e1' : '#334155' }}>
+                      Check Providers to Remove ({selectedRemoveProviders.length}/{allProviderOptions.length})
+                    </label>
+                    <div style={{ display: 'flex', gap: 6 }}>
+                      <button
+                        type="button"
+                        className="btn-admin-secondary btn-admin-sm"
+                        onClick={() => setSelectedRemoveProviders(allProviderOptions.map((p) => p.id))}
+                      >
+                        Select All
+                      </button>
+                      <button
+                        type="button"
+                        className="btn-admin-secondary btn-admin-sm"
+                        onClick={() => setSelectedRemoveProviders([])}
+                      >
+                        Clear
+                      </button>
+                    </div>
+                  </div>
+                  <div
+                    style={{
+                      maxHeight: 240,
+                      overflowY: 'auto',
+                      border: isDark ? '1px solid #334155' : '1px solid #cbd5e1',
+                      borderRadius: 10,
+                      padding: 6,
+                      background: isDark ? '#0f172a' : '#f8fafc',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: 4,
+                    }}
+                  >
+                    {allProviderOptions.map((pr) => {
+                      const cnt = providerCounts.get(pr.id.toLowerCase()) || 0;
+                      const checked = selectedRemoveProviders.includes(pr.id);
+                      return (
+                        <label
+                          key={pr.id}
+                          style={{
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'space-between',
+                            gap: 10,
+                            padding: '8px 10px',
+                            borderRadius: 8,
+                            cursor: 'pointer',
+                            background: checked
+                              ? (isDark ? 'rgba(225, 29, 72, 0.16)' : '#fff1f2')
+                              : 'transparent',
+                            border: `1px solid ${checked ? (isDark ? 'rgba(225, 29, 72, 0.35)' : '#fecdd3') : 'transparent'}`,
+                          }}
+                        >
+                          <span style={{ display: 'flex', alignItems: 'center', gap: 9, fontSize: '0.84rem', fontWeight: 600, color: isDark ? '#f1f5f9' : '#0f172a' }}>
+                            <input
+                              type="checkbox"
+                              checked={checked}
+                              onChange={() =>
+                                setSelectedRemoveProviders((prev) =>
+                                  prev.includes(pr.id) ? prev.filter((x) => x !== pr.id) : [...prev, pr.id]
+                                )
+                              }
+                              style={{ width: 16, height: 16, accentColor: '#e11d48', cursor: 'pointer' }}
+                            />
+                            <span>{pr.name} ({pr.id.toUpperCase()})</span>
+                          </span>
+                          <span style={{ fontSize: '0.76rem', fontWeight: 700, color: isDark ? '#94a3b8' : '#64748b' }}>
+                            {cnt.toLocaleString()} services
+                          </span>
+                        </label>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              {/* Category Multi-Select Checkboxes with Search */}
+              {removeMode === 'category' && (
+                <div>
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}>
+                    <label style={{ fontSize: '0.8rem', fontWeight: 700, color: isDark ? '#cbd5e1' : '#334155' }}>
+                      Check Categories to Remove ({selectedRemoveCategories.length} selected)
+                    </label>
+                    <div style={{ display: 'flex', gap: 6 }}>
+                      <button
+                        type="button"
+                        className="btn-admin-secondary btn-admin-sm"
+                        onClick={() => {
+                          const visibleNames = filteredRemoveCategories.map(([cat]) => cat);
+                          setSelectedRemoveCategories((prev) => Array.from(new Set([...prev, ...visibleNames])));
+                        }}
+                      >
+                        Select Visible ({filteredRemoveCategories.length})
+                      </button>
+                      <button
+                        type="button"
+                        className="btn-admin-secondary btn-admin-sm"
+                        onClick={() => setSelectedRemoveCategories([])}
+                      >
+                        Clear
+                      </button>
+                    </div>
+                  </div>
+                  <input
+                    type="text"
+                    className="form-input"
+                    placeholder="Search category (e.g. Website Traffic, Twitter, Instagram)..."
+                    value={removeListSearch}
+                    onChange={(e) => setRemoveListSearch(e.target.value)}
+                    style={{
+                      width: '100%',
+                      height: 36,
+                      padding: '6px 12px',
+                      borderRadius: 8,
+                      marginBottom: 8,
+                      border: isDark ? '1px solid #334155' : '1px solid #cbd5e1',
+                      fontSize: '0.84rem',
+                    }}
+                  />
+                  <div
+                    style={{
+                      maxHeight: 240,
+                      overflowY: 'auto',
+                      border: isDark ? '1px solid #334155' : '1px solid #cbd5e1',
+                      borderRadius: 10,
+                      padding: 6,
+                      background: isDark ? '#0f172a' : '#f8fafc',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: 4,
+                    }}
+                  >
+                    {filteredRemoveCategories.length === 0 ? (
+                      <div style={{ padding: 16, textAlign: 'center', fontSize: '0.82rem', color: '#94a3b8' }}>
+                        No categories match "{removeListSearch}"
+                      </div>
+                    ) : (
+                      filteredRemoveCategories.map(([cat, cnt]) => {
+                        const checked = selectedRemoveCategories.includes(cat);
+                        return (
+                          <label
+                            key={cat}
+                            style={{
+                              display: 'flex',
+                              alignItems: 'center',
+                              justifyContent: 'space-between',
+                              gap: 10,
+                              padding: '7px 10px',
+                              borderRadius: 8,
+                              cursor: 'pointer',
+                              background: checked
+                                ? (isDark ? 'rgba(225, 29, 72, 0.16)' : '#fff1f2')
+                                : 'transparent',
+                              border: `1px solid ${checked ? (isDark ? 'rgba(225, 29, 72, 0.35)' : '#fecdd3') : 'transparent'}`,
+                            }}
+                          >
+                            <span style={{ display: 'flex', alignItems: 'center', gap: 9, fontSize: '0.83rem', fontWeight: 600, color: isDark ? '#f1f5f9' : '#0f172a', minWidth: 0 }}>
+                              <input
+                                type="checkbox"
+                                checked={checked}
+                                onChange={() =>
+                                  setSelectedRemoveCategories((prev) =>
+                                    prev.includes(cat) ? prev.filter((x) => x !== cat) : [...prev, cat]
+                                  )
+                                }
+                                style={{ width: 16, height: 16, flexShrink: 0, accentColor: '#e11d48', cursor: 'pointer' }}
+                              />
+                              <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{cat}</span>
+                            </span>
+                            <span style={{ fontSize: '0.75rem', fontWeight: 700, flexShrink: 0, color: isDark ? '#94a3b8' : '#64748b' }}>
+                              {cnt.toLocaleString()}
+                            </span>
+                          </label>
+                        );
+                      })
+                    )}
+                  </div>
+                </div>
+              )}
+
+              {/* Platform Multi-Select Checkboxes with Search */}
               {removeMode === 'platform' && (
                 <div>
-                  <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 700, marginBottom: 6, color: isDark ? '#cbd5e1' : '#334155' }}>
-                    Select Platform to Remove
-                  </label>
-                  <select
-                    className="admin-select"
-                    value={removePlatform}
-                    onChange={(e) => setRemovePlatform(e.target.value)}
-                    style={{ width: '100%' }}
-                    required
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}>
+                    <label style={{ fontSize: '0.8rem', fontWeight: 700, color: isDark ? '#cbd5e1' : '#334155' }}>
+                      Check Platforms to Remove ({selectedRemovePlatforms.length} selected)
+                    </label>
+                    <div style={{ display: 'flex', gap: 6 }}>
+                      <button
+                        type="button"
+                        className="btn-admin-secondary btn-admin-sm"
+                        onClick={() => {
+                          const visible = filteredRemovePlatforms.map(([plat]) => plat);
+                          setSelectedRemovePlatforms((prev) => Array.from(new Set([...prev, ...visible])));
+                        }}
+                      >
+                        Select Visible ({filteredRemovePlatforms.length})
+                      </button>
+                      <button
+                        type="button"
+                        className="btn-admin-secondary btn-admin-sm"
+                        onClick={() => setSelectedRemovePlatforms([])}
+                      >
+                        Clear
+                      </button>
+                    </div>
+                  </div>
+                  <input
+                    type="text"
+                    className="form-input"
+                    placeholder="Search platform..."
+                    value={removeListSearch}
+                    onChange={(e) => setRemoveListSearch(e.target.value)}
+                    style={{
+                      width: '100%',
+                      height: 36,
+                      padding: '6px 12px',
+                      borderRadius: 8,
+                      marginBottom: 8,
+                      border: isDark ? '1px solid #334155' : '1px solid #cbd5e1',
+                      fontSize: '0.84rem',
+                    }}
+                  />
+                  <div
+                    style={{
+                      maxHeight: 240,
+                      overflowY: 'auto',
+                      border: isDark ? '1px solid #334155' : '1px solid #cbd5e1',
+                      borderRadius: 10,
+                      padding: 6,
+                      background: isDark ? '#0f172a' : '#f8fafc',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: 4,
+                    }}
                   >
-                    <option value="All">-- Choose Platform ({removeModalPlatforms.length}) --</option>
-                    {removeModalPlatforms.map(([plat, cnt]) => (
-                      <option key={plat} value={plat}>
-                        {plat} ({cnt.toLocaleString()})
-                      </option>
-                    ))}
-                  </select>
+                    {filteredRemovePlatforms.map(([plat, cnt]) => {
+                      const checked = selectedRemovePlatforms.includes(plat);
+                      return (
+                        <label
+                          key={plat}
+                          style={{
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'space-between',
+                            gap: 10,
+                            padding: '7px 10px',
+                            borderRadius: 8,
+                            cursor: 'pointer',
+                            background: checked
+                              ? (isDark ? 'rgba(225, 29, 72, 0.16)' : '#fff1f2')
+                              : 'transparent',
+                            border: `1px solid ${checked ? (isDark ? 'rgba(225, 29, 72, 0.35)' : '#fecdd3') : 'transparent'}`,
+                          }}
+                        >
+                          <span style={{ display: 'flex', alignItems: 'center', gap: 9, fontSize: '0.83rem', fontWeight: 600, color: isDark ? '#f1f5f9' : '#0f172a' }}>
+                            <input
+                              type="checkbox"
+                              checked={checked}
+                              onChange={() =>
+                                setSelectedRemovePlatforms((prev) =>
+                                  prev.includes(plat) ? prev.filter((x) => x !== plat) : [...prev, plat]
+                                )
+                              }
+                              style={{ width: 16, height: 16, accentColor: '#e11d48', cursor: 'pointer' }}
+                            />
+                            <span>{plat}</span>
+                          </span>
+                          <span style={{ fontSize: '0.75rem', fontWeight: 700, color: isDark ? '#94a3b8' : '#64748b' }}>
+                            {cnt.toLocaleString()}
+                          </span>
+                        </label>
+                      );
+                    })}
+                  </div>
                 </div>
               )}
 

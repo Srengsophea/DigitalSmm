@@ -1136,8 +1136,11 @@ export class DatabaseService {
 
   public async deleteServicesByFilter(filters: {
     provider?: string;
+    providers?: string[];
     category?: string;
+    categories?: string[];
     platform?: string;
+    platforms?: string[];
     status?: 'all' | 'active' | 'disabled' | 'loss';
     search?: string;
     all?: boolean;
@@ -1145,22 +1148,37 @@ export class DatabaseService {
     await this.getServicesAsync();
     if (!this.data.services) this.data.services = [];
 
-    const provider = filters.provider && filters.provider !== 'All' ? filters.provider.toLowerCase().trim() : '';
-    const category = filters.category && filters.category !== 'All' ? filters.category.toLowerCase().trim() : '';
-    const platform = filters.platform && filters.platform !== 'All' ? filters.platform.toLowerCase().trim() : '';
+    const providerList = Array.isArray(filters.providers)
+      ? filters.providers.map((p) => String(p).toLowerCase().trim()).filter((p) => p && p !== 'all')
+      : [];
+    const singleProvider = filters.provider && filters.provider !== 'All' ? filters.provider.toLowerCase().trim() : '';
+    const providerSet = new Set(providerList.length > 0 ? providerList : singleProvider ? [singleProvider] : []);
+
+    const categoryList = Array.isArray(filters.categories)
+      ? filters.categories.map((c) => String(c).toLowerCase().trim()).filter((c) => c && c !== 'all')
+      : [];
+    const singleCategory = filters.category && filters.category !== 'All' ? filters.category.toLowerCase().trim() : '';
+    const categorySet = new Set(categoryList.length > 0 ? categoryList : singleCategory ? [singleCategory] : []);
+
+    const platformList = Array.isArray(filters.platforms)
+      ? filters.platforms.map((p) => String(p).toLowerCase().trim()).filter((p) => p && p !== 'all')
+      : [];
+    const singlePlatform = filters.platform && filters.platform !== 'All' ? filters.platform.toLowerCase().trim() : '';
+    const platformSet = new Set(platformList.length > 0 ? platformList : singlePlatform ? [singlePlatform] : []);
+
     const status = filters.status && filters.status !== 'all' ? filters.status : '';
     const search = filters.search ? filters.search.toLowerCase().trim() : '';
     const deleteAll = Boolean(filters.all);
 
-    if (!deleteAll && !provider && !category && !platform && !status && !search) {
+    if (!deleteAll && providerSet.size === 0 && categorySet.size === 0 && platformSet.size === 0 && !status && !search) {
       return 0;
     }
 
     const matchesTarget = (s: ServiceItem): boolean => {
       if (deleteAll) return true;
-      if (provider && (s.provider || 'smmfollows').toLowerCase() !== provider) return false;
-      if (category && (s.category || '').toLowerCase() !== category) return false;
-      if (platform && (s.platform || '').toLowerCase() !== platform) return false;
+      if (providerSet.size > 0 && !providerSet.has((s.provider || 'smmfollows').toLowerCase().trim())) return false;
+      if (categorySet.size > 0 && !categorySet.has((s.category || '').toLowerCase().trim())) return false;
+      if (platformSet.size > 0 && !platformSet.has((s.platform || '').toLowerCase().trim())) return false;
       if (status === 'active' && !s.isActive) return false;
       if (status === 'disabled' && s.isActive) return false;
       if (status === 'loss' && Number(s.customRate || 0) >= Number(s.originalRate || 0)) return false;
