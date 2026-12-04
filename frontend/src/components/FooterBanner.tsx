@@ -4,9 +4,10 @@ import { useSiteConfig, toTelegramUrl, formatTelegramHandle } from '../context/S
 
 interface FooterBannerProps {
   onOpenTicket: () => void;
+  onNavigate?: (path: string) => void;
 }
 
-export const FooterBanner: React.FC<FooterBannerProps> = ({ onOpenTicket }) => {
+export const FooterBanner: React.FC<FooterBannerProps> = ({ onOpenTicket, onNavigate }) => {
   const { config } = useSiteConfig();
   const supportUrl = toTelegramUrl(config.supportTelegram);
   const adminUrl = toTelegramUrl(config.adminTelegram);
@@ -17,6 +18,34 @@ export const FooterBanner: React.FC<FooterBannerProps> = ({ onOpenTicket }) => {
       <div>
         © Copyright 2026. All Rights Reserved by {config.siteName || 'DigitalSmm'}.
       </div>
+
+      {onNavigate && (
+        <nav aria-label="Footer Quick Links" style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap', justifyContent: 'center', fontSize: '0.8rem' }}>
+          {[
+            { label: 'Services', path: '/services' },
+            { label: 'TikTok', path: '/services/tiktok' },
+            { label: 'Facebook', path: '/services/facebook' },
+            { label: 'Instagram', path: '/services/instagram' },
+            { label: 'YouTube', path: '/services/youtube' },
+            { label: 'Telegram', path: '/services/telegram' },
+            { label: 'API Docs', path: '/api' },
+            { label: 'FAQ', path: '/faq' },
+            { label: 'Terms', path: '/terms' },
+          ].map((item) => (
+            <a
+              key={item.path}
+              href={item.path}
+              onClick={(e) => {
+                e.preventDefault();
+                onNavigate(item.path);
+              }}
+              style={{ color: '#cbd5e1', textDecoration: 'none', fontWeight: 500 }}
+            >
+              {item.label}
+            </a>
+          ))}
+        </nav>
+      )}
 
       <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap', justifyContent: 'center' }}>
         {supportUrl && (

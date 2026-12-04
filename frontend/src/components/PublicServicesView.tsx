@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { ServiceItem } from './ServicesTable';
 import { Star, Eye, Search, Layers, DollarSign, UserPlus, LogIn, Sparkles, Filter, ChevronRight, ChevronDown, CheckCircle2, XCircle } from 'lucide-react';
 import { PlatformPillsBar } from './PlatformPillsBar';
@@ -22,6 +22,8 @@ interface PublicServicesViewProps {
   categories: string[];
   platforms: string[];
   isLoading: boolean;
+  initialPlatform?: string;
+  onPlatformChange?: (platform: string) => void;
   onSelectServiceForOrder?: (service: ServiceItem) => void;
   onSignUp: () => void;
   onSignIn: () => void;
@@ -32,6 +34,8 @@ export const PublicServicesView: React.FC<PublicServicesViewProps> = ({
   categories,
   platforms,
   isLoading,
+  initialPlatform,
+  onPlatformChange,
   onSelectServiceForOrder,
   onSignUp,
   onSignIn,
@@ -39,12 +43,39 @@ export const PublicServicesView: React.FC<PublicServicesViewProps> = ({
   const { theme } = useTheme();
   const isDark = theme === 'dark';
 
-  const [selectedPlatform, setSelectedPlatform] = useState<string>('All');
-  const [selectedCategory, setSelectedCategory] = useState<string>('All');
-  const [searchTerm, setSearchTerm] = useState<string>('');
-  const [activeSearch, setActiveSearch] = useState<string>('');
+  const getInitialUrlFilters = () => {
+    if (typeof window === 'undefined') return { search: '', platform: 'All', category: 'All' };
+    const params = new URLSearchParams(window.location.search);
+    return {
+      search: (params.get('search') || '').trim(),
+      platform: (params.get('platform') || '').trim() || 'All',
+      category: (params.get('category') || '').trim() || 'All',
+    };
+  };
+
+  const urlInit = getInitialUrlFilters();
+  const [selectedPlatform, setSelectedPlatform] = useState<string>(initialPlatform || urlInit.platform || 'All');
+  const [selectedCategory, setSelectedCategory] = useState<string>(urlInit.category || 'All');
+  const [searchTerm, setSearchTerm] = useState<string>(urlInit.search);
+  const [activeSearch, setActiveSearch] = useState<string>(urlInit.search);
   const [selectedDetailService, setSelectedDetailService] = useState<ServiceItem | null>(null);
   const [isCategoryPickerOpen, setIsCategoryPickerOpen] = useState<boolean>(false);
+
+  useEffect(() => {
+    if (initialPlatform) {
+      setSelectedPlatform(initialPlatform);
+      setSelectedCategory('All');
+    } else if (typeof window !== 'undefined' && window.location.pathname.replace(/\/+$/, '') === '/services') {
+      const params = new URLSearchParams(window.location.search);
+      const qPlat = (params.get('platform') || '').trim();
+      const qSearch = (params.get('search') || '').trim();
+      setSelectedPlatform(qPlat || 'All');
+      if (qSearch) {
+        setSearchTerm(qSearch);
+        setActiveSearch(qSearch);
+      }
+    }
+  }, [initialPlatform]);
 
   // Filtering
   const filteredServices = services.filter((s) => {
@@ -87,10 +118,12 @@ export const PublicServicesView: React.FC<PublicServicesViewProps> = ({
       <div className="public-services-header">
         <div className="public-services-header-text">
           <h1 style={{ fontSize: '1.75rem', fontWeight: 800, margin: 0, color: isDark ? '#f8fafc' : '#0f172a' }}>
-            Services & Wholesale Pricing Catalog
+            {selectedPlatform !== 'All'
+              ? `${selectedPlatform} SMM Services & Wholesale Pricing`
+              : 'Global SMM Services & Wholesale Pricing Catalog'}
           </h1>
           <p style={{ color: isDark ? '#94a3b8' : '#64748b' }}>
-            Browse all {services.length.toLocaleString()} verified SMM services. Click the eye icon on any row to view complete speed and guarantee specifications.
+            Browse {services.length.toLocaleString()} verified global SMM services in USD. Click any row icon for full delivery speeds, drip-feed &amp; refill specifications.
           </p>
         </div>
 
@@ -147,6 +180,7 @@ export const PublicServicesView: React.FC<PublicServicesViewProps> = ({
           onSelectPlatform={(plat) => {
             setSelectedPlatform(plat);
             setSelectedCategory('All');
+            onPlatformChange?.(plat);
           }}
         />
       </div>

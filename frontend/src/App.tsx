@@ -21,7 +21,7 @@ import { PublicServicesView } from './components/PublicServicesView';
 import { api } from './services/api';
 import { ServiceItem } from './components/ServicesTable';
 import { Bell, Send } from 'lucide-react';
-import { usePageSEO } from './utils/usePageSEO';
+import { usePageSEO, getPlatformFromPath, getPathForPlatform } from './utils/usePageSEO';
 import './styles/index.css';
 import './styles/components.css';
 import './styles/public.css';
@@ -345,6 +345,8 @@ const PublicLayout: React.FC<PublicLayoutProps> = ({ currentPath, onNavigate }) 
   }, []);
 
   const activePage = currentPath.replace(/^\//, '') || 'home';
+  const navActivePage = activePage.startsWith('services/') ? 'services' : activePage;
+  const routePlatform = getPlatformFromPath(currentPath);
 
   const { config } = useSiteConfig();
   const supportTgUrl = toTelegramUrl(config.supportTelegram);
@@ -353,7 +355,7 @@ const PublicLayout: React.FC<PublicLayoutProps> = ({ currentPath, onNavigate }) 
     <div className="public-layout-root">
       <AnnouncementBar />
       {/* 1. Top Public Navbar with Home, Services, API, FAQ, Terms, Sign In, Sign Up */}
-      <PublicNavbar activePage={activePage} onNavigate={onNavigate} />
+      <PublicNavbar activePage={navActivePage} onNavigate={onNavigate} />
 
       {/* 2. Main Public Content Body */}
       <main className="public-main-content">
@@ -364,18 +366,24 @@ const PublicLayout: React.FC<PublicLayoutProps> = ({ currentPath, onNavigate }) 
               onSignUp={() => onNavigate('/signup')}
               onSelectPlatform={(plat) => {
                 setSelectedPlatform(plat);
-                onNavigate('/services');
+                onNavigate(getPathForPlatform(plat));
               }}
               selectedPlatform={selectedPlatform}
+              onNavigate={onNavigate}
             />
           )}
 
-          {activePage === 'services' && (
+          {(activePage === 'services' || activePage.startsWith('services/')) && (
             <PublicServicesView
               services={services}
               categories={categories}
               platforms={platforms}
               isLoading={isLoadingServices}
+              initialPlatform={routePlatform || (selectedPlatform !== 'All' ? selectedPlatform : undefined)}
+              onPlatformChange={(plat) => {
+                setSelectedPlatform(plat);
+                onNavigate(getPathForPlatform(plat));
+              }}
               onSignUp={() => onNavigate('/signup')}
               onSignIn={() => onNavigate('/login')}
             />
@@ -402,7 +410,7 @@ const PublicLayout: React.FC<PublicLayoutProps> = ({ currentPath, onNavigate }) 
       </main>
 
       {/* 3. Public Footer */}
-      <FooterBanner onOpenTicket={() => onNavigate('/login')} />
+      <FooterBanner onOpenTicket={() => onNavigate('/login')} onNavigate={onNavigate} />
 
       {/* Public Floating Telegram Support */}
       {supportTgUrl && (
@@ -438,11 +446,13 @@ const RouterApp: React.FC = () => {
   usePageSEO(currentPath);
 
   const navigate = useCallback((targetPath: string) => {
-    const cleanPath = targetPath.startsWith('/') ? targetPath : `/${targetPath}`;
-    if (window.location.pathname !== cleanPath) {
-      window.history.pushState({}, '', cleanPath);
+    const cleanTarget = targetPath.startsWith('/') ? targetPath : `/${targetPath}`;
+    const fullCurrent = `${window.location.pathname}${window.location.search}`;
+    if (fullCurrent !== cleanTarget) {
+      window.history.pushState({}, '', cleanTarget);
     }
-    setCurrentPath(cleanPath);
+    const cleanPathname = cleanTarget.split('?')[0] || '/';
+    setCurrentPath(cleanPathname);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }, []);
 
@@ -507,8 +517,9 @@ const RouterApp: React.FC = () => {
     // 7. If User is NOT Logged In (Guest) -> Show Public Storefront with Public Navbar (NO sidebar)
     const validPublicPaths = ['/', '/home', '/services', '/api', '/faq', '/terms'];
     const cleanPath = currentPath === '/' ? '/home' : currentPath;
+    const isPublicServicePlatform = currentPath.startsWith('/services/') && currentPath.length > '/services/'.length;
 
-    if (validPublicPaths.includes(currentPath) || currentPath === '/') {
+    if (validPublicPaths.includes(currentPath) || isPublicServicePlatform || currentPath === '/') {
       return <PublicLayout currentPath={cleanPath} onNavigate={navigate} />;
     }
 

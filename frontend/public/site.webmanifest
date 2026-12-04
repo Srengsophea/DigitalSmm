@@ -1,8 +1,10 @@
 {
-  "name": "DigitalSMM — Premier Automated Social Media Marketing Platform",
+  "name": "DigitalSMM — Global Automated SMM Panel & Wholesale Reseller API",
   "short_name": "DigitalSMM",
-  "description": "Access over 7,500+ direct provider services with automated instant delivery, AES-256 encrypted security, and wholesale pricing on DigitalSMM.",
+  "description": "Global automated social media marketing platform with verified services across TikTok, Instagram, Facebook, YouTube, Telegram & X, wholesale USD pricing, and SMM API v2.",
   "start_url": "/",
+  "scope": "/",
+  "lang": "en",
   "display": "standalone",
   "background_color": "#0b1120",
   "theme_color": "#0b1120",

@@ -1,9 +1,10 @@
-# robots.txt for DigitalSMM
+# robots.txt for DigitalSMM Global
 # https://digitalsmm.site
 
 User-agent: *
 Allow: /
 Allow: /services
+Allow: /services/
 Allow: /api
 Allow: /faq
 Allow: /terms
@@ -21,5 +22,45 @@ Disallow: /add-funds
 Disallow: /tickets
 Disallow: /api/
 
-# XML Sitemap reference for search engine crawlers
+# Welcome major global search engine & AI answer crawlers
+User-agent: Googlebot
+Allow: /
+
+User-agent: Bingbot
+Allow: /
+
+User-agent: DuckDuckBot
+Allow: /
+
+User-agent: YandexBot
+Allow: /
+
+User-agent: Baiduspider
+Allow: /
+
+User-agent: Applebot
+Allow: /
+
+User-agent: OAI-SearchBot
+Allow: /
+
+User-agent: GPTBot
+Allow: /
+
+User-agent: PerplexityBot
+Allow: /
+
+User-agent: ClaudeBot
+Allow: /
+
+User-agent: facebookexternalhit
+Allow: /
+
+User-agent: Twitterbot
+Allow: /
+
+User-agent: TelegramBot
+Allow: /
+
+# XML Sitemap reference for global search engine crawlers
 Sitemap: https://digitalsmm.site/sitemap.xml

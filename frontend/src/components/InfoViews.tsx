@@ -8,20 +8,28 @@ export const FAQView: React.FC = () => {
 
   const faqs = [
     {
-      q: 'How does Bakong KHQR deposit work?',
-      a: 'Select Add Funds, choose your amount, and scan the dynamic KHQR code using ABA Mobile, ACLEDA, Wing, or any Cambodian bank. The payment is verified in real-time through the NBC Bakong network and credited immediately.',
+      q: 'Is DigitalSMM available worldwide?',
+      a: 'Yes! DigitalSMM operates globally 24/7 for creators, agencies, and SMM resellers in every country, with transparent wholesale pricing in USD, instant automated dispatch, and full REST API v2 access.',
     },
     {
       q: 'How fast do orders start after submission?',
-      a: 'Most services start within 10 to 60 seconds of automated dispatch to high-speed delivery nodes. You can track real-time progress on the Orders page.',
+      a: 'Most services start within 10 to 60 seconds of automated dispatch to high-speed delivery nodes. You can track real-time start counts, remains, and completion status on the Orders page.',
+    },
+    {
+      q: 'Do you support Drip-feed and Refill services?',
+      a: 'Yes. Supported services include Drip-feed controls (Runs & Interval in minutes) for gradual natural delivery, plus Refill buttons on eligible orders directly from your Orders page or via API v2.',
     },
     {
       q: 'What is the format for Mass Orders?',
-      a: 'Enter one order per line in format: service_id | link | quantity. Example: 19573 | https://t.me/channel/123 | 1000',
+      a: 'Enter one order per line in format: service_id | link | quantity. Example: 1131 | https://facebook.com/post/123 | 1000',
     },
     {
       q: 'Can I connect my own website or bot via API?',
-      a: 'Yes! DigitalSMM provides a standard SMM API v2 endpoint at /api/v2. Head to the API section to get your personal reseller key and cURL code samples.',
+      a: 'Yes! DigitalSMM provides a standard SMM API v2 endpoint at /api/v2 supporting services, add, status, multi-status, refill, cancel, and balance. Head to the Reseller API page for your key and code examples.',
+    },
+    {
+      q: 'How does Bakong KHQR deposit work?',
+      a: 'Select Add Funds, choose your amount, and scan the dynamic KHQR code using ABA Mobile, ACLEDA, Wing, or any Bakong-supported bank. The payment is verified in real-time and credited immediately.',
     },
   ];
 

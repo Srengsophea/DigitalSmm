@@ -1,33 +1,123 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"
+        xmlns:image="http://www.google.com/schemas/sitemap-image/1.1"
+        xmlns:xhtml="http://www.w3.org/1999/xhtml">
   <!-- Homepage -->
   <url>
     <loc>https://digitalsmm.site/</loc>
-    <lastmod>2026-10-24</lastmod>
+    <xhtml:link rel="alternate" hreflang="en" href="https://digitalsmm.site/" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://digitalsmm.site/" />
+    <image:image>
+      <image:loc>https://digitalsmm.site/DigitalSmm_logo.png</image:loc>
+      <image:title>DigitalSMM Global Automated SMM Panel &amp; Wholesale Reseller API</image:title>
+    </image:image>
+    <lastmod>2026-12-04</lastmod>
     <changefreq>daily</changefreq>
     <priority>1.0</priority>
   </url>
 
-  <!-- Services Catalog (7,500+ items) -->
+  <!-- Global Live Services & Wholesale Rates Catalog -->
   <url>
     <loc>https://digitalsmm.site/services</loc>
-    <lastmod>2026-10-24</lastmod>
+    <xhtml:link rel="alternate" hreflang="en" href="https://digitalsmm.site/services" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://digitalsmm.site/services" />
+    <lastmod>2026-12-04</lastmod>
+    <changefreq>daily</changefreq>
+    <priority>0.95</priority>
+  </url>
+
+  <!-- Platform-Specific Global Service Landing Pages -->
+  <url>
+    <loc>https://digitalsmm.site/services/tiktok</loc>
+    <lastmod>2026-12-04</lastmod>
     <changefreq>daily</changefreq>
     <priority>0.9</priority>
+  </url>
+  <url>
+    <loc>https://digitalsmm.site/services/facebook</loc>
+    <lastmod>2026-12-04</lastmod>
+    <changefreq>daily</changefreq>
+    <priority>0.9</priority>
+  </url>
+  <url>
+    <loc>https://digitalsmm.site/services/instagram</loc>
+    <lastmod>2026-12-04</lastmod>
+    <changefreq>daily</changefreq>
+    <priority>0.9</priority>
+  </url>
+  <url>
+    <loc>https://digitalsmm.site/services/youtube</loc>
+    <lastmod>2026-12-04</lastmod>
+    <changefreq>daily</changefreq>
+    <priority>0.9</priority>
+  </url>
+  <url>
+    <loc>https://digitalsmm.site/services/telegram</loc>
+    <lastmod>2026-12-04</lastmod>
+    <changefreq>daily</changefreq>
+    <priority>0.9</priority>
+  </url>
+  <url>
+    <loc>https://digitalsmm.site/services/twitter</loc>
+    <lastmod>2026-12-04</lastmod>
+    <changefreq>daily</changefreq>
+    <priority>0.85</priority>
+  </url>
+  <url>
+    <loc>https://digitalsmm.site/services/spotify</loc>
+    <lastmod>2026-12-04</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.8</priority>
+  </url>
+  <url>
+    <loc>https://digitalsmm.site/services/discord</loc>
+    <lastmod>2026-12-04</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.8</priority>
+  </url>
+  <url>
+    <loc>https://digitalsmm.site/services/twitch</loc>
+    <lastmod>2026-12-04</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.8</priority>
+  </url>
+  <url>
+    <loc>https://digitalsmm.site/services/linkedin</loc>
+    <lastmod>2026-12-04</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.8</priority>
+  </url>
+  <url>
+    <loc>https://digitalsmm.site/services/reddit</loc>
+    <lastmod>2026-12-04</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.75</priority>
+  </url>
+  <url>
+    <loc>https://digitalsmm.site/services/pinterest</loc>
+    <lastmod>2026-12-04</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.75</priority>
+  </url>
+  <url>
+    <loc>https://digitalsmm.site/services/website-traffic</loc>
+    <lastmod>2026-12-04</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.75</priority>
   </url>
 
   <!-- Reseller API Documentation -->
   <url>
     <loc>https://digitalsmm.site/api</loc>
-    <lastmod>2026-10-24</lastmod>
+    <lastmod>2026-12-04</lastmod>
     <changefreq>weekly</changefreq>
-    <priority>0.8</priority>
+    <priority>0.85</priority>
   </url>
 
   <!-- Frequently Asked Questions -->
   <url>
     <loc>https://digitalsmm.site/faq</loc>
-    <lastmod>2026-10-24</lastmod>
+    <lastmod>2026-12-04</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.8</priority>
   </url>
@@ -35,7 +125,7 @@
   <!-- Terms of Service & Refund Policy -->
   <url>
     <loc>https://digitalsmm.site/terms</loc>
-    <lastmod>2026-10-24</lastmod>
+    <lastmod>2026-12-04</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.6</priority>
   </url>
@@ -43,15 +133,15 @@
   <!-- User Signup Registration -->
   <url>
     <loc>https://digitalsmm.site/signup</loc>
-    <lastmod>2026-10-24</lastmod>
+    <lastmod>2026-12-04</lastmod>
     <changefreq>monthly</changefreq>
-    <priority>0.7</priority>
+    <priority>0.75</priority>
   </url>
 
   <!-- User Sign In / Login -->
   <url>
     <loc>https://digitalsmm.site/login</loc>
-    <lastmod>2026-10-24</lastmod>
+    <lastmod>2026-12-04</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.5</priority>
   </url>

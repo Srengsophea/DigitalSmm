@@ -18,11 +18,14 @@ import {
 } from 'lucide-react';
 import { PlatformPillsBar } from './PlatformPillsBar';
 
+import { PLATFORM_SEO_LIST } from '../utils/usePageSEO';
+
 interface PublicHomeViewProps {
   onExploreServices: () => void;
   onSignUp: () => void;
   onSelectPlatform: (platform: string) => void;
   selectedPlatform: string;
+  onNavigate?: (path: string) => void;
 }
 
 export const PublicHomeView: React.FC<PublicHomeViewProps> = ({
@@ -30,6 +33,7 @@ export const PublicHomeView: React.FC<PublicHomeViewProps> = ({
   onSignUp,
   onSelectPlatform,
   selectedPlatform,
+  onNavigate,
 }) => {
   const { theme } = useTheme();
   const isDark = theme === 'dark';
@@ -47,8 +51,8 @@ export const PublicHomeView: React.FC<PublicHomeViewProps> = ({
           </h1>
 
           <p className="public-hero-subtitle">
-            Access {config.activeServicesCount > 0 ? config.activeServicesCount.toLocaleString() : 'verified'} social media marketing services with instant automated dispatch,
-            live retention monitoring, wholesale pricing, and Cambodian Bakong KHQR wallet top-ups.
+            Access {config.activeServicesCount > 0 ? config.activeServicesCount.toLocaleString() : 'verified'} global social media marketing services with 24/7 instant automated dispatch,
+            drip-feed scheduling, wholesale USD pricing, Reseller API v2, and Bakong KHQR support.
           </p>
 
           <div className="public-hero-actions">
@@ -115,9 +119,45 @@ export const PublicHomeView: React.FC<PublicHomeViewProps> = ({
           selectedPlatform={selectedPlatform}
           onSelectPlatform={(plat) => {
             onSelectPlatform(plat);
-            onExploreServices();
           }}
         />
+
+        {/* Crawlable Global Platform Directory Links for Search Engines & Quick Access */}
+        <nav
+          aria-label="Global Platform Directories"
+          style={{
+            display: 'flex',
+            flexWrap: 'wrap',
+            justifyContent: 'center',
+            gap: '8px 12px',
+            marginTop: 18,
+          }}
+        >
+          {PLATFORM_SEO_LIST.slice(0, 8).map((item) => (
+            <a
+              key={item.slug}
+              href={`/services/${item.slug}`}
+              onClick={(e) => {
+                if (onNavigate) {
+                  e.preventDefault();
+                  onNavigate(`/services/${item.slug}`);
+                }
+              }}
+              style={{
+                fontSize: '0.8rem',
+                fontWeight: 600,
+                color: isDark ? '#93c5fd' : '#1e40af',
+                textDecoration: 'none',
+                padding: '4px 10px',
+                borderRadius: 999,
+                border: isDark ? '1px solid #334155' : '1px solid #cbd5e1',
+                background: isDark ? 'rgba(15, 23, 42, 0.6)' : '#f8fafc',
+              }}
+            >
+              {item.label} SMM Services
+            </a>
+          ))}
+        </nav>
       </section>
 
       {/* 3. Three-Step Quick How It Works */}
