@@ -267,8 +267,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
         {/* API */}
         <button
           type="button"
-          className={`nav-item ${activePage === 'api' ? 'active' : ''}`}
-          onClick={() => handleNav('api', '/api')}
+          className={`nav-item ${activePage === 'api' || activePage === 'api-docs' ? 'active' : ''}`}
+          onClick={() => handleNav('api-docs', '/api-docs')}
           title="API"
         >
           <Code2 size={18} color={iconColor('api')} />

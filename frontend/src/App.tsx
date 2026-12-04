@@ -222,7 +222,7 @@ const MainLayout: React.FC<MainLayoutProps> = ({
             {activePage === 'faq' && <FAQView />}
 
             {/* API Reseller Docs */}
-            {activePage === 'api' && <ApiDocs onNavigate={onNavigate} />}
+            {(activePage === 'api' || activePage === 'api-docs') && <ApiDocs onNavigate={onNavigate} />}
 
             {/* Tickets Support Page */}
             {activePage === 'tickets' && (
@@ -389,7 +389,7 @@ const PublicLayout: React.FC<PublicLayoutProps> = ({ currentPath, onNavigate }) 
             />
           )}
 
-          {activePage === 'api' && (
+          {(activePage === 'api' || activePage === 'api-docs') && (
             <div className="api-page-outer-container">
               <ApiDocs onNavigate={onNavigate} />
             </div>
@@ -515,7 +515,7 @@ const RouterApp: React.FC = () => {
     }
 
     // 7. If User is NOT Logged In (Guest) -> Show Public Storefront with Public Navbar (NO sidebar)
-    const validPublicPaths = ['/', '/home', '/services', '/api', '/faq', '/terms'];
+    const validPublicPaths = ['/', '/home', '/services', '/api', '/api-docs', '/faq', '/terms'];
     const cleanPath = currentPath === '/' ? '/home' : currentPath;
     const isPublicServicePlatform = currentPath.startsWith('/services/') && currentPath.length > '/services/'.length;
 

@@ -103,8 +103,8 @@ export const PublicNavbar: React.FC<PublicNavbarProps> = ({
 
             <button
               type="button"
-              className={`public-nav-link ${activePage === 'api' ? 'active' : ''}`}
-              onClick={() => handleNav('/api')}
+              className={`public-nav-link ${activePage === 'api' || activePage === 'api-docs' ? 'active' : ''}`}
+              onClick={() => handleNav('/api-docs')}
             >
               <Code2 size={15} />
               <span>Reseller API</span>
@@ -255,8 +255,8 @@ export const PublicNavbar: React.FC<PublicNavbarProps> = ({
 
               <button
                 type="button"
-                className={`mobile-drawer-link ${activePage === 'api' ? 'active' : ''}`}
-                onClick={() => handleNav('/api')}
+                className={`mobile-drawer-link ${activePage === 'api' || activePage === 'api-docs' ? 'active' : ''}`}
+                onClick={() => handleNav('/api-docs')}
               >
                 <div className="mobile-drawer-link-left">
                   <div className="mobile-drawer-link-icon">

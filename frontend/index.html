@@ -23,10 +23,89 @@
     <meta name="apple-mobile-web-app-title" content="DigitalSMM" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
 
-    <!-- Canonical & International hreflang URLs -->
-    <link rel="canonical" href="https://digitalsmm.site/" />
-    <link rel="alternate" hreflang="en" href="https://digitalsmm.site/" />
-    <link rel="alternate" hreflang="x-default" href="https://digitalsmm.site/" />
+    <!-- Dynamic Canonical & International hreflang (set per route before React hydrates so subpages never canonicalize to /) -->
+    <script>
+      (function () {
+        try {
+          var origin = 'https://digitalsmm.site';
+          var rawPath = (window.location.pathname || '/').replace(/\/+$/, '') || '/';
+          if (rawPath === '/home') rawPath = '/';
+          var routes = {
+            '/': {
+              title: 'DigitalSMM — Global Automated SMM Panel & Wholesale Reseller API',
+              desc: 'Global automated SMM panel and wholesale reseller API for Instagram, TikTok, Facebook, YouTube, Telegram, and X. Instant worldwide delivery, USD wholesale pricing, AES-256 encryption, and Bakong KHQR support.'
+            },
+            '/services': {
+              title: 'Global SMM Services & Live Wholesale USD Rates — DigitalSMM',
+              desc: 'Search and compare live wholesale USD rates across thousands of verified global SMM services for TikTok, Instagram, Facebook, YouTube, Telegram, X, Spotify & more.'
+            },
+            '/services/tiktok': {
+              title: 'Buy TikTok Views, Likes, Saves, Shares & Followers — Global Wholesale Rates | DigitalSMM',
+              desc: 'Wholesale TikTok SMM services worldwide: cheap TikTok views, likes, favorites/saves, comments, shares, and non-drop followers with instant automated delivery in USD.'
+            },
+            '/services/facebook': {
+              title: 'Buy Facebook Post Likes, Page Followers, Video Views & Comments — Global SMM | DigitalSMM',
+              desc: 'Automated Facebook SMM services worldwide: post likes, emoji reactions, profile/page followers, reels & live stream views, and custom comments at direct wholesale USD rates.'
+            },
+            '/services/instagram': {
+              title: 'Buy Instagram Followers, Likes, Reels Views & Comments — Global Wholesale Panel | DigitalSMM',
+              desc: 'Grow Instagram accounts globally with instant followers, real likes, Reels views, story views, saves, and verified comments at wholesale reseller rates.'
+            },
+            '/services/youtube': {
+              title: 'Buy YouTube Views, Subscribers, Watch Hours & Likes — Global SMM Panel | DigitalSMM',
+              desc: 'Monetization-ready YouTube SMM services worldwide: high-retention views, 4000 watch hours, subscribers, Shorts views, and livestream viewers with fast start.'
+            },
+            '/services/telegram': {
+              title: 'Buy Telegram Channel Members, Post Views & Reactions — Global Wholesale SMM | DigitalSMM',
+              desc: 'Automated Telegram growth services worldwide: channel & group members, instant post views, auto-views, reactions, and targeted GEO subscribers with API support.'
+            },
+            '/api-docs': {
+              title: 'Global Reseller SMM API v2 Documentation — DigitalSMM',
+              desc: 'Integrate your SMM panel, agency portal, store, or Telegram bot with DigitalSMM REST API v2. Supports automated ordering, drip-feed, multi-status polling, refills, and balance sync.'
+            },
+            '/faq': {
+              title: 'Frequently Asked Questions & Global Help Center — DigitalSMM',
+              desc: 'Answers on global USD pricing, order start speeds, drip-feed delivery, refill guarantees, SMM API v2 integration, and instant Bakong KHQR wallet deposits.'
+            },
+            '/terms': {
+              title: 'Terms of Service & Automatic Refund Policy — DigitalSMM',
+              desc: 'Official DigitalSMM Terms of Service, AES-256 data privacy standards, delivery terms, and automated wallet refund policy for failed or canceled orders.'
+            },
+            '/signup': {
+              title: 'Create Free Account — DigitalSMM Global SMM Panel',
+              desc: 'Register free on DigitalSMM in seconds with email or Google. Access wholesale USD pricing, drip-feed automation, favorites, and 24/7 API dispatch worldwide.'
+            },
+            '/login': {
+              title: 'Sign In to Your Account — DigitalSMM Global Panel',
+              desc: 'Sign in to your DigitalSMM dashboard to place automated orders, monitor live progress, manage favorites, add funds, and access your Reseller API key.'
+            }
+          };
+          var cfg = routes[rawPath];
+          var canonHref = origin + (rawPath === '/' ? '/' : rawPath);
+          if (cfg) {
+            document.title = cfg.title;
+            var metaDesc = document.querySelector('meta[name="description"]');
+            if (metaDesc) metaDesc.setAttribute('content', cfg.desc);
+          }
+          var linkCanon = document.createElement('link');
+          linkCanon.setAttribute('rel', 'canonical');
+          linkCanon.setAttribute('href', canonHref);
+          document.head.appendChild(linkCanon);
+
+          var linkEn = document.createElement('link');
+          linkEn.setAttribute('rel', 'alternate');
+          linkEn.setAttribute('hreflang', 'en');
+          linkEn.setAttribute('href', canonHref);
+          document.head.appendChild(linkEn);
+
+          var linkDef = document.createElement('link');
+          linkDef.setAttribute('rel', 'alternate');
+          linkDef.setAttribute('hreflang', 'x-default');
+          linkDef.setAttribute('href', canonHref);
+          document.head.appendChild(linkDef);
+        } catch (e) {}
+      })();
+    </script>
     <link rel="manifest" href="/site.webmanifest" />
 
     <!-- Open Graph / Facebook / Telegram / WhatsApp / LinkedIn -->

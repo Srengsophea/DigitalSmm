@@ -28,9 +28,10 @@ export const FooterBanner: React.FC<FooterBannerProps> = ({ onOpenTicket, onNavi
             { label: 'Instagram', path: '/services/instagram' },
             { label: 'YouTube', path: '/services/youtube' },
             { label: 'Telegram', path: '/services/telegram' },
-            { label: 'API Docs', path: '/api' },
+            { label: 'API Docs', path: '/api-docs' },
             { label: 'FAQ', path: '/faq' },
             { label: 'Terms', path: '/terms' },
+            { label: 'Sign Up', path: '/signup' },
           ].map((item) => (
             <a
               key={item.path}

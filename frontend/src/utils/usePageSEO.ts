@@ -210,15 +210,26 @@ export const ROUTE_SEO: Record<string, SEOConfig> = {
     ],
   },
   ...PLATFORM_ROUTE_SEO,
+  '/api-docs': {
+    title: 'Global Reseller SMM API v2 Documentation — DigitalSMM',
+    description:
+      'Integrate your SMM panel, agency portal, store, or Telegram bot with DigitalSMM REST API v2. Supports automated ordering, drip-feed, multi-status polling, refills, and balance sync.',
+    canonicalPath: '/api-docs',
+    keywords: 'smm api v2, reseller smm api documentation, automated smm api integration, smm provider api',
+    breadcrumb: [
+      { name: 'Home', path: '/' },
+      { name: 'Reseller API Docs', path: '/api-docs' },
+    ],
+  },
   '/api': {
     title: 'Global Reseller SMM API v2 Documentation — DigitalSMM',
     description:
       'Integrate your SMM panel, agency portal, store, or Telegram bot with DigitalSMM REST API v2. Supports automated ordering, drip-feed, multi-status polling, refills, and balance sync.',
-    canonicalPath: '/api',
+    canonicalPath: '/api-docs',
     keywords: 'smm api v2, reseller smm api documentation, automated smm api integration, smm provider api',
     breadcrumb: [
       { name: 'Home', path: '/' },
-      { name: 'Reseller API Docs', path: '/api' },
+      { name: 'Reseller API Docs', path: '/api-docs' },
     ],
   },
   '/faq': {

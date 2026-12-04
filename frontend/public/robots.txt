@@ -5,7 +5,7 @@ User-agent: *
 Allow: /
 Allow: /services
 Allow: /services/
-Allow: /api
+Allow: /api-docs
 Allow: /faq
 Allow: /terms
 Allow: /login
