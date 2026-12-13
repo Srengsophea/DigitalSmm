@@ -173,7 +173,7 @@ export const TopBar: React.FC<TopBarProps> = ({
       </div>
 
       {/* Top Bar Right Actions */}
-      <div className="topbar-actions" style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+      <div className="topbar-actions">
         {/* Direct Telegram Support Pill (when configured by Admin) */}
         {supportTgUrl && (
           <a
@@ -205,7 +205,7 @@ export const TopBar: React.FC<TopBarProps> = ({
         {/* Account Settings */}
         {isAuthenticated && (
           <button
-            className={`topbar-circle-btn ${activePage === 'settings' ? 'active' : ''}`}
+            className={`topbar-circle-btn topbar-settings-btn ${activePage === 'settings' ? 'active' : ''}`}
             title="Settings"
             onClick={() => {
               if (onNavigatePage) {

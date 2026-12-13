@@ -2186,8 +2186,37 @@ body.dark .toast-close-btn:hover {
     display: none;
   }
 
-  .stat-card-status {
+  .stat-card-status,
+  .stat-card-orders,
+  .stat-card-spending {
+    display: none !important;
+  }
+
+  .topbar-stat-card.stat-card-balance {
+    padding: 4px 8px 4px 6px !important;
+    gap: 7px !important;
+  }
+
+  .topbar-stat-card.stat-card-balance .stat-card-icon {
+    width: 26px !important;
+    height: 26px !important;
+    border-radius: 7px !important;
+  }
+
+  .topbar-stat-card.stat-card-balance .stat-card-label {
+    display: none !important;
+  }
+
+  .topbar-stat-card.stat-card-balance .balance-val {
+    font-size: 0.88rem !important;
+    white-space: nowrap !important;
+  }
+
+  .topbar-stat-card.stat-card-balance .stat-card-topup-btn {
     padding: 4px 8px !important;
+    font-size: 0.72rem !important;
+    border-radius: 6px !important;
+    white-space: nowrap !important;
   }
 
   .services-search-container {
@@ -2311,20 +2340,25 @@ body.dark .toast-close-btn:hover {
   flex-shrink: 0;
 }
 
-@media (max-width: 600px) {
+@media (max-width: 640px) {
   .topbar {
     padding: 0 10px !important;
+    height: 56px !important;
+    gap: 8px !important;
   }
 
-  .topbar-support-pill {
-    width: 32px;
-    height: 32px;
-    padding: 0;
-    border-radius: 50%;
+  .topbar-left-wrapper {
+    gap: 8px !important;
   }
 
-  .topbar-support-label {
-    display: none;
+  .mobile-menu-toggle-btn {
+    width: 34px !important;
+    height: 34px !important;
+  }
+
+  .topbar-support-pill,
+  .topbar-settings-btn {
+    display: none !important;
   }
 
   .topbar-admin-btn {
@@ -2333,13 +2367,16 @@ body.dark .toast-close-btn:hover {
     border-radius: 6px;
   }
 
-  .stat-card-status {
+  .stat-card-status,
+  .stat-card-orders,
+  .stat-card-spending {
     display: none !important;
   }
 
   .topbar-stat-card.stat-card-balance {
-    padding: 4px 8px !important;
+    padding: 4px 8px 4px 6px !important;
     gap: 6px !important;
+    border-radius: 9px !important;
   }
 
   .topbar-stat-card.stat-card-balance .stat-card-label {
@@ -2347,17 +2384,18 @@ body.dark .toast-close-btn:hover {
   }
 
   .balance-val {
-    font-size: 0.88rem !important;
+    font-size: 0.86rem !important;
   }
 
   .stat-card-topup-btn {
-    padding: 3px 8px !important;
+    padding: 4px 8px !important;
     font-size: 0.70rem !important;
     margin-left: 2px !important;
   }
 
   .topbar-actions {
     gap: 6px !important;
+    flex-shrink: 0 !important;
   }
 
   .topbar-circle-btn {
@@ -2406,6 +2444,22 @@ body.dark .toast-close-btn:hover {
   .ticket-categories-grid {
     grid-template-columns: repeat(2, 1fr) !important;
     gap: 6px !important;
+  }
+}
+
+@media (max-width: 380px) {
+  .topbar-stat-card.stat-card-balance .stat-card-icon {
+    display: none !important;
+  }
+
+  .topbar-stat-card.stat-card-balance {
+    padding: 4px 7px !important;
+    gap: 5px !important;
+  }
+
+  .topbar-circle-btn {
+    width: 30px !important;
+    height: 30px !important;
   }
 }
 
