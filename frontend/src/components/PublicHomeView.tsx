@@ -162,6 +162,7 @@ export const PublicHomeView: React.FC<PublicHomeViewProps> = ({
 
       {/* 3. Three-Step Quick How It Works */}
       <section
+        className="public-how-section"
         style={{
           background: isDark ? '#0b0f19' : '#ffffff',
           borderTop: isDark ? '1px solid #1e293b' : '1px solid #e2e8f0',
@@ -251,8 +252,9 @@ export const PublicHomeView: React.FC<PublicHomeViewProps> = ({
       </section>
 
       {/* 4. Bottom High-Converting CTA Banner */}
-      <section style={{ maxWidth: 1180, margin: '60px auto', padding: '0 24px' }}>
+      <section className="public-cta-section" style={{ maxWidth: 1180, margin: '60px auto', padding: '0 24px' }}>
         <div
+          className="public-cta-banner"
           style={{
             background: isDark
               ? 'linear-gradient(135deg, #1e1b4b 0%, #0f172a 100%)'

@@ -98,25 +98,27 @@ export const ServicesView: React.FC<ServicesViewProps> = ({
 
       {/* 2. Search Toolbar matching Screenshot 2 */}
       <div className="services-search-container">
-        <div className="search-input-box">
-          <input
-            type="text"
-            className="form-input"
-            placeholder="Search services by ID, title, or keyword..."
-            value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') setActiveSearch(searchTerm);
-            }}
-          />
-        </div>
+        <div className="services-search-row">
+          <div className="search-input-box">
+            <input
+              type="text"
+              className="form-input"
+              placeholder="Search services by ID, title, or keyword..."
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') setActiveSearch(searchTerm);
+              }}
+            />
+          </div>
 
-        <button
-          className="btn-search"
-          onClick={() => setActiveSearch(searchTerm)}
-        >
-          Search
-        </button>
+          <button
+            className="btn-search"
+            onClick={() => setActiveSearch(searchTerm)}
+          >
+            Search
+          </button>
+        </div>
 
         <div className="category-filter-select">
           <div
@@ -219,8 +221,9 @@ export const ServicesView: React.FC<ServicesViewProps> = ({
         </button>
       </div>
 
-      {/* 3. Grouped Table matching Screenshot 2 */}
-      <div className="services-table-wrapper">
+      {/* 3. Grouped Table matching Screenshot 2 (Desktop) */}
+      <div className="services-desktop-table">
+        <div className="services-table-wrapper">
         <table className="services-table">
           <thead>
             <tr>
@@ -415,6 +418,108 @@ export const ServicesView: React.FC<ServicesViewProps> = ({
             )}
           </tbody>
         </table>
+        </div>
+      </div>
+
+      {/* 4. Mobile Clean Service Cards */}
+      <div className="services-mobile-cards">
+        {isLoading ? (
+          <div className="services-mobile-card" style={{ textAlign: 'center', padding: 28, color: 'var(--text-muted)' }}>
+            Loading wholesale services catalog...
+          </div>
+        ) : Object.keys(groupedByCategory).length === 0 ? (
+          <div className="services-mobile-card" style={{ textAlign: 'center', padding: 28, color: 'var(--text-muted)' }}>
+            No services found matching your criteria.
+          </div>
+        ) : (
+          Object.entries(groupedByCategory).map(([category, items]) => (
+            <React.Fragment key={`mob-${category}`}>
+              <div className="services-mobile-cat-header">{decodeHtmlEntities(category)}</div>
+              {items.map((service) => (
+                <div key={`mob-${service.id}`} className="services-mobile-card">
+                  <div className="services-mobile-card-top">
+                    <div className="services-mobile-card-id-row">
+                      <button
+                        type="button"
+                        onClick={() => toggleFavoriteService(service.id)}
+                        aria-label={isFavoriteService(service.id) ? 'Remove from Favorites' : 'Add to Favorites'}
+                        style={{ background: 'none', border: 'none', padding: 2, cursor: 'pointer', display: 'inline-flex', alignItems: 'center' }}
+                      >
+                        <Star
+                          size={15}
+                          color={isFavoriteService(service.id) ? '#f59e0b' : (isDark ? '#64748b' : '#94a3b8')}
+                          fill={isFavoriteService(service.id) ? '#f59e0b' : 'none'}
+                        />
+                      </button>
+                      <span className="services-mobile-id-pill">#{service.externalId}</span>
+                      {service.refill && (
+                        <span style={{ padding: '2px 6px', borderRadius: 4, fontSize: '0.68rem', fontWeight: 700, backgroundColor: isDark ? 'rgba(34, 197, 94, 0.2)' : '#dcfce7', color: isDark ? '#4ade80' : '#15803d' }}>
+                          Refill
+                        </span>
+                      )}
+                      {service.cancel && (
+                        <span style={{ padding: '2px 6px', borderRadius: 4, fontSize: '0.68rem', fontWeight: 700, backgroundColor: isDark ? 'rgba(245, 158, 11, 0.2)' : '#fef3c7', color: isDark ? '#fbbf24' : '#b45309' }}>
+                          Cancel
+                        </span>
+                      )}
+                      {service.dripfeed && (
+                        <span style={{ padding: '2px 6px', borderRadius: 4, fontSize: '0.68rem', fontWeight: 700, backgroundColor: isDark ? 'rgba(56, 189, 248, 0.2)' : '#e0f2fe', color: isDark ? '#38bdf8' : '#0369a1' }}>
+                          Drip-feed
+                        </span>
+                      )}
+                    </div>
+                    <span className="services-mobile-rate-pill">${service.customRate.toFixed(3)} / 1K</span>
+                  </div>
+
+                  <div
+                    className="services-mobile-card-title"
+                    onClick={() => setSelectedDetailService(service)}
+                    style={{ cursor: 'pointer' }}
+                  >
+                    {decodeHtmlEntities(service.name)}
+                  </div>
+
+                  <div className="services-mobile-card-footer">
+                    <span className="services-mobile-minmax">
+                      Min {service.min.toLocaleString()} · Max {service.max.toLocaleString()}
+                    </span>
+                    <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                      <button
+                        type="button"
+                        className="action-view-btn"
+                        title="View Service Details"
+                        onClick={() => setSelectedDetailService(service)}
+                        style={{ padding: '5px 8px', borderRadius: 6 }}
+                      >
+                        <Eye size={14} />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onSelectService(service)}
+                        style={{
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: 4,
+                          padding: '5px 11px',
+                          borderRadius: 6,
+                          border: 'none',
+                          background: isDark ? '#2563eb' : '#162399',
+                          color: '#ffffff',
+                          fontSize: '0.75rem',
+                          fontWeight: 700,
+                          cursor: 'pointer',
+                        }}
+                      >
+                        <ShoppingCart size={12} />
+                        <span>Buy</span>
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </React.Fragment>
+          ))
+        )}
       </div>
 
       {/* Service Details Modal */}

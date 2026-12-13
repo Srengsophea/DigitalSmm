@@ -180,24 +180,11 @@ export const TopBar: React.FC<TopBarProps> = ({
             href={supportTgUrl}
             target="_blank"
             rel="noopener noreferrer"
+            className="topbar-support-pill"
             title={`${config.supportTelegramLabel || 'Telegram Support'} (${config.supportHours})`}
-            style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: 6,
-              padding: '6px 12px',
-              borderRadius: 999,
-              background: 'linear-gradient(135deg, #0ea5e9, #0284c7)',
-              color: '#ffffff',
-              fontSize: '0.78rem',
-              fontWeight: 700,
-              textDecoration: 'none',
-              boxShadow: '0 2px 8px rgba(14, 165, 233, 0.3)',
-              whiteSpace: 'nowrap',
-            }}
           >
             <Send size={13} />
-            <span>{config.supportTelegramLabel || 'Support'}</span>
+            <span className="topbar-support-label">{config.supportTelegramLabel || 'Support'}</span>
           </a>
         )}
 
@@ -208,21 +195,8 @@ export const TopBar: React.FC<TopBarProps> = ({
         {isAdmin && (
           <button
             type="button"
+            className="topbar-admin-btn"
             onClick={handleAdminClick}
-            style={{
-              background: '#0284c7',
-              color: '#ffffff',
-              border: 'none',
-              borderRadius: 8,
-              padding: '6px 14px',
-              fontSize: '0.80rem',
-              fontWeight: 700,
-              display: 'flex',
-              alignItems: 'center',
-              gap: 6,
-              cursor: 'pointer',
-              boxShadow: '0 2px 8px rgba(2, 132, 199, 0.35)',
-            }}
           >
             <span>Admin Center</span>
           </button>

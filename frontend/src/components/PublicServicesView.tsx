@@ -117,13 +117,13 @@ export const PublicServicesView: React.FC<PublicServicesViewProps> = ({
       {/* Header with Callout Banner */}
       <div className="public-services-header">
         <div className="public-services-header-text">
-          <h1 style={{ fontSize: '1.75rem', fontWeight: 800, margin: 0, color: isDark ? '#f8fafc' : '#0f172a' }}>
+          <h1 style={{ fontWeight: 800, margin: 0, color: isDark ? '#f8fafc' : '#0f172a' }}>
             {selectedPlatform !== 'All'
               ? `${selectedPlatform} SMM Services & Wholesale Pricing`
               : 'Global SMM Services & Wholesale Pricing Catalog'}
           </h1>
           <p style={{ color: isDark ? '#94a3b8' : '#64748b' }}>
-            Browse {services.length.toLocaleString()} verified global SMM services in USD. Click any row icon for full delivery speeds, drip-feed &amp; refill specifications.
+            Browse {services.length.toLocaleString()} verified global SMM services in USD. Tap any service for delivery speeds, drip-feed &amp; refill details.
           </p>
         </div>
 
@@ -164,8 +164,7 @@ export const PublicServicesView: React.FC<PublicServicesViewProps> = ({
           </div>
           <button
             type="button"
-            className="btn-public-signup"
-            style={{ padding: '6px 14px', fontSize: '0.80rem', marginLeft: 'auto' }}
+            className="public-bonus-cta-btn"
             onClick={onSignUp}
           >
             Get Started →
@@ -186,26 +185,28 @@ export const PublicServicesView: React.FC<PublicServicesViewProps> = ({
       </div>
 
       {/* Search Toolbar */}
-      <div className="services-search-container" style={{ marginBottom: 20 }}>
-        <div className="search-input-box">
-          <input
-            type="text"
-            className="form-input"
-            placeholder="Search by ID or service keyword (e.g. followers, likes, views)..."
-            value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') setActiveSearch(searchTerm);
-            }}
-          />
-        </div>
+      <div className="services-search-container" style={{ marginBottom: 16 }}>
+        <div className="services-search-row">
+          <div className="search-input-box">
+            <input
+              type="text"
+              className="form-input"
+              placeholder="Search by ID or keyword (followers, likes, views)..."
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') setActiveSearch(searchTerm);
+              }}
+            />
+          </div>
 
-        <button
-          className="btn-search"
-          onClick={() => setActiveSearch(searchTerm)}
-        >
-          Search
-        </button>
+          <button
+            className="btn-search"
+            onClick={() => setActiveSearch(searchTerm)}
+          >
+            Search
+          </button>
+        </div>
 
         <div className="category-filter-select">
           <div
@@ -224,17 +225,18 @@ export const PublicServicesView: React.FC<PublicServicesViewProps> = ({
         </div>
       </div>
 
-      {/* Services Table */}
-      <div
-        className="services-table-wrapper"
-        style={{
-          background: isDark ? '#0f172a' : '#ffffff',
-          borderRadius: 12,
-          border: isDark ? '1px solid #334155' : '1px solid #e2e8f0',
-          overflow: 'hidden',
-          boxShadow: isDark ? '0 4px 20px rgba(0, 0, 0, 0.45)' : '0 2px 10px rgba(0, 20, 80, 0.03)',
-        }}
-      >
+      {/* Desktop Services Table */}
+      <div className="services-desktop-table">
+        <div
+          className="services-table-wrapper"
+          style={{
+            background: isDark ? '#0f172a' : '#ffffff',
+            borderRadius: 12,
+            border: isDark ? '1px solid #334155' : '1px solid #e2e8f0',
+            overflow: 'hidden',
+            boxShadow: isDark ? '0 4px 20px rgba(0, 0, 0, 0.45)' : '0 2px 10px rgba(0, 20, 80, 0.03)',
+          }}
+        >
         <table className="services-table">
           <thead>
             <tr style={{ background: isDark ? '#0b0f19' : '#ffffff' }}>
@@ -426,6 +428,88 @@ export const PublicServicesView: React.FC<PublicServicesViewProps> = ({
             )}
           </tbody>
         </table>
+        </div>
+      </div>
+
+      {/* Mobile Clean Cards View */}
+      <div className="services-mobile-cards">
+        {isLoading ? (
+          <div className="services-mobile-card" style={{ textAlign: 'center', padding: 28, color: isDark ? '#94a3b8' : '#64748b' }}>
+            Loading wholesale services catalog...
+          </div>
+        ) : Object.keys(groupedByCategory).length === 0 ? (
+          <div className="services-mobile-card" style={{ textAlign: 'center', padding: 28, color: isDark ? '#94a3b8' : '#64748b' }}>
+            No services found matching your criteria.
+          </div>
+        ) : (
+          Object.entries(groupedByCategory).map(([category, items]) => (
+            <React.Fragment key={`mob-${category}`}>
+              <div className="services-mobile-cat-header">{decodeHtmlEntities(category)}</div>
+              {items.map((service) => (
+                <div
+                  key={`mob-${service.id}`}
+                  className="services-mobile-card"
+                  onClick={() => setSelectedDetailService(service)}
+                  role="button"
+                  tabIndex={0}
+                >
+                  <div className="services-mobile-card-top">
+                    <div className="services-mobile-card-id-row">
+                      <span className="services-mobile-id-pill">#{service.externalId}</span>
+                      {service.refill && (
+                        <span style={{ padding: '2px 6px', borderRadius: 4, fontSize: '0.68rem', fontWeight: 700, backgroundColor: isDark ? 'rgba(21, 128, 61, 0.25)' : '#dcfce7', color: isDark ? '#4ade80' : '#15803d' }}>
+                          Refill
+                        </span>
+                      )}
+                      {service.cancel && (
+                        <span style={{ padding: '2px 6px', borderRadius: 4, fontSize: '0.68rem', fontWeight: 700, backgroundColor: isDark ? 'rgba(180, 83, 9, 0.25)' : '#fef3c7', color: isDark ? '#fde68a' : '#b45309' }}>
+                          Cancel
+                        </span>
+                      )}
+                      {service.dripfeed && (
+                        <span style={{ padding: '2px 6px', borderRadius: 4, fontSize: '0.68rem', fontWeight: 700, backgroundColor: isDark ? 'rgba(3, 105, 161, 0.25)' : '#e0f2fe', color: isDark ? '#7dd3fc' : '#0369a1' }}>
+                          Drip-feed
+                        </span>
+                      )}
+                    </div>
+                    <span className="services-mobile-rate-pill">${service.customRate.toFixed(3)} / 1K</span>
+                  </div>
+
+                  <div className="services-mobile-card-title">{decodeHtmlEntities(service.name)}</div>
+
+                  <div className="services-mobile-card-footer">
+                    <span className="services-mobile-minmax">
+                      Min {service.min.toLocaleString()} · Max {service.max.toLocaleString()}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setSelectedDetailService(service);
+                      }}
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: 5,
+                        background: isDark ? '#1e293b' : '#eff6ff',
+                        border: isDark ? '1px solid #334155' : '1px solid #bfdbfe',
+                        color: isDark ? '#38bdf8' : '#1d4ed8',
+                        borderRadius: 7,
+                        padding: '5px 10px',
+                        fontSize: '0.75rem',
+                        fontWeight: 700,
+                        cursor: 'pointer',
+                      }}
+                    >
+                      <Eye size={13} />
+                      <span>Details</span>
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </React.Fragment>
+          ))
+        )}
       </div>
 
       {/* Service Details Modal */}

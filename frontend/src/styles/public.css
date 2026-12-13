@@ -150,6 +150,28 @@
   flex-shrink: 0;
 }
 
+.public-nav-support-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 6px 11px;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #0ea5e9, #0284c7);
+  color: #ffffff;
+  font-size: 0.78rem;
+  font-weight: 700;
+  text-decoration: none;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.public-nav-icon-btn {
+  width: 36px;
+  height: 36px;
+  flex-shrink: 0;
+}
+
 .btn-public-signin {
   background: #ffffff;
   border: 1.5px solid #cbd5e1;
@@ -624,27 +646,50 @@
   gap: 16px;
 }
 
+.public-services-header-text h1,
 .public-services-header-text h2 {
-  font-size: 1.65rem;
+  font-size: 1.55rem;
   font-weight: 800;
   color: #0f172a;
   margin: 0 0 6px 0;
+  line-height: 1.25;
 }
 
 .public-services-header-text p {
   margin: 0;
   color: #64748b;
   font-size: 0.90rem;
+  line-height: 1.5;
 }
 
 .public-bonus-callout-card {
   background: linear-gradient(135deg, #eff6ff 0%, #e0f2fe 100%);
   border: 1px solid #bfdbfe;
-  padding: 12px 18px;
+  padding: 12px 16px;
   border-radius: 10px;
   display: flex;
   align-items: center;
   gap: 12px;
+}
+
+.public-bonus-cta-btn {
+  background: linear-gradient(135deg, #162399 0%, #101c80 100%);
+  border: none;
+  color: #ffffff;
+  padding: 8px 14px;
+  border-radius: 8px;
+  font-size: 0.80rem;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+  margin-left: auto;
+  box-shadow: 0 4px 12px rgba(22, 35, 153, 0.25);
+  transition: transform 0.15s ease;
+}
+
+.public-bonus-cta-btn:hover {
+  transform: translateY(-1px);
 }
 
 .public-bonus-callout-text {
@@ -1261,24 +1306,66 @@
 }
 
 @media (max-width: 640px) {
+  .public-navbar {
+    height: 58px;
+  }
+  .public-navbar-inner {
+    padding: 0 12px;
+    gap: 8px;
+  }
+  .public-brand {
+    gap: 8px;
+    min-width: 0;
+  }
+  .public-brand-icon {
+    width: 32px;
+    height: 32px;
+  }
+  .public-brand-name {
+    font-size: 1.06rem;
+  }
   .public-brand-tagline {
     display: none;
   }
-  /* On mobile phones, hide Sign Up from the cramped header bar;
-     it is placed front-and-center as the primary CTA in the mobile drawer */
-  .btn-public-signup {
+  .public-nav-actions {
+    gap: 6px;
+  }
+  .public-nav-support-btn {
+    width: 32px;
+    height: 32px;
+    padding: 0;
+    border-radius: 50%;
+  }
+  .public-nav-support-label {
+    display: none;
+  }
+  .public-nav-icon-btn {
+    width: 32px !important;
+    height: 32px !important;
+  }
+  .notification-bell-dropdown {
+    position: fixed !important;
+    top: 62px !important;
+    left: 12px !important;
+    right: 12px !important;
+    width: auto !important;
+  }
+  /* On mobile phones, hide Sign Up from the header bar;
+     it stays in the mobile drawer and hero/callout CTAs */
+  .public-nav-actions .btn-public-signup {
     display: none;
   }
   .btn-public-signin {
-    padding: 7px 13px;
-    font-size: 0.82rem;
-    border-radius: 7px;
-    gap: 5px;
+    padding: 6px 10px;
+    height: 32px;
+    font-size: 0.78rem;
+    border-radius: 8px;
+    gap: 4px;
   }
   .mobile-hamburger-btn {
-    width: 38px;
-    height: 38px;
-    border-radius: 7px;
+    width: 34px;
+    height: 34px;
+    border-radius: 8px;
   }
 
   /* Hero Section Mobile Responsive */
@@ -1332,34 +1419,98 @@
   .public-stat-label {
     font-size: 0.74rem;
   }
+
+  /* Public Services Mobile Compact Layout */
+  .public-services-wrapper {
+    padding: 14px 12px 36px;
+  }
+  .public-services-header {
+    padding: 14px 14px;
+    border-radius: 12px;
+    margin-bottom: 14px;
+    gap: 12px;
+  }
+  .public-services-header-text h1,
+  .public-services-header-text h2 {
+    font-size: 1.18rem;
+    line-height: 1.28;
+    margin-bottom: 4px;
+  }
+  .public-services-header-text p {
+    font-size: 0.80rem;
+    line-height: 1.45;
+  }
+  .public-bonus-callout-card {
+    width: 100%;
+    padding: 10px 12px;
+    gap: 10px;
+    box-sizing: border-box;
+  }
+  .public-bonus-callout-text {
+    font-size: 0.78rem;
+    min-width: 0;
+    flex: 1;
+  }
+  .public-bonus-cta-btn {
+    padding: 7px 11px;
+    font-size: 0.75rem;
+  }
+  /* Hide overlapping floating Telegram button on public mobile — Support is already in top bar + drawer */
+  .public-floating-support {
+    display: none !important;
+  }
+  .public-how-section {
+    padding: 34px 14px !important;
+  }
+  .public-cta-section {
+    margin: 28px auto !important;
+    padding: 0 12px !important;
+  }
+  .public-cta-banner {
+    padding: 24px 18px !important;
+    border-radius: 14px !important;
+    gap: 16px !important;
+  }
+  .public-cta-banner h2 {
+    font-size: 1.38rem !important;
+  }
 }
 
 @media (max-width: 400px) {
   .public-navbar {
-    height: 60px;
+    height: 56px;
   }
   .public-navbar-inner {
     padding: 0 10px;
-    gap: 8px;
+    gap: 6px;
   }
   .public-brand {
-    gap: 8px;
+    gap: 6px;
   }
   .public-brand-icon {
-    width: 32px;
-    height: 32px;
+    width: 28px;
+    height: 28px;
   }
   .public-brand-name {
-    font-size: 1.08rem;
+    font-size: 0.96rem;
+  }
+  .public-nav-actions {
+    gap: 5px;
+  }
+  .public-nav-support-btn,
+  .public-nav-icon-btn {
+    width: 30px !important;
+    height: 30px !important;
   }
   .btn-public-signin {
-    padding: 6px 9px;
-    font-size: 0.78rem;
+    padding: 5px 8px;
+    height: 30px;
+    font-size: 0.74rem;
     gap: 4px;
   }
   .mobile-hamburger-btn {
-    width: 36px;
-    height: 36px;
+    width: 32px;
+    height: 32px;
   }
 
   /* Ultra-compact Hero for narrow devices (iPhone SE / Galaxy Fold) */

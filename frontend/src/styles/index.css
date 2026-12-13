@@ -212,6 +212,13 @@ select, .form-select, option {
 }
 
 @media (max-width: 768px) {
+  .floating-bell-btn {
+    width: 42px;
+    height: 42px;
+    bottom: 14px;
+    right: 14px;
+  }
+
   select, .form-select, option {
     font-size: 0.74rem !important;
   }

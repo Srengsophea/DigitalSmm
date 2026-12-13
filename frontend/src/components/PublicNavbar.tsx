@@ -136,35 +136,22 @@ export const PublicNavbar: React.FC<PublicNavbarProps> = ({
                 href={supportTgUrl}
                 target="_blank"
                 rel="noopener noreferrer"
+                className="public-nav-support-btn"
                 title={config.supportTelegramLabel || 'Telegram Support'}
-                style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: 5,
-                  padding: '6px 11px',
-                  borderRadius: 999,
-                  background: 'linear-gradient(135deg, #0ea5e9, #0284c7)',
-                  color: '#ffffff',
-                  fontSize: '0.78rem',
-                  fontWeight: 700,
-                  textDecoration: 'none',
-                  whiteSpace: 'nowrap',
-                }}
+                aria-label={config.supportTelegramLabel || 'Telegram Support'}
               >
                 <Send size={13} />
-                <span>Support</span>
+                <span className="public-nav-support-label">Support</span>
               </a>
             )}
             <NotificationBell compact />
             <button
               type="button"
-              className="topbar-circle-btn theme-toggle-btn"
+              className="topbar-circle-btn theme-toggle-btn public-nav-icon-btn"
               title={theme === 'dark' ? 'Switch to Light mode' : 'Switch to Dark mode'}
               aria-label={theme === 'dark' ? 'Switch to Light mode' : 'Switch to Dark mode'}
               onClick={toggleTheme}
               style={{
-                width: 36,
-                height: 36,
                 borderRadius: '50%',
                 display: 'flex',
                 alignItems: 'center',
@@ -318,6 +305,31 @@ export const PublicNavbar: React.FC<PublicNavbarProps> = ({
                 <LogIn size={16} />
                 <span>Sign In to Dashboard</span>
               </button>
+
+              {supportTgUrl && (
+                <a
+                  href={supportTgUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="btn-mobile-support"
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: 8,
+                    padding: '10px 14px',
+                    borderRadius: 10,
+                    background: 'linear-gradient(135deg, #0ea5e9, #0284c7)',
+                    color: '#ffffff',
+                    fontWeight: 700,
+                    fontSize: '0.86rem',
+                    textDecoration: 'none',
+                  }}
+                >
+                  <Send size={15} />
+                  <span>{config.supportTelegramLabel || 'Telegram Support'}</span>
+                </a>
+              )}
 
               <div className="mobile-drawer-footer">
                 <ShieldCheck size={14} style={{ color: '#16a34a' }} />

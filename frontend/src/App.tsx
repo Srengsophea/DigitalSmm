@@ -418,7 +418,7 @@ const PublicLayout: React.FC<PublicLayoutProps> = ({ currentPath, onNavigate }) 
           href={supportTgUrl}
           target="_blank"
           rel="noopener noreferrer"
-          className="floating-bell-btn"
+          className="floating-bell-btn public-floating-support"
           title={config.supportTelegramLabel || 'Telegram Support'}
           style={{
             background: 'linear-gradient(135deg, #0ea5e9, #0284c7)',

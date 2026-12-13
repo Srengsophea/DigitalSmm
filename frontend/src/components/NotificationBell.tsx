@@ -53,7 +53,7 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({ compact }) =
     <div ref={wrapperRef} style={{ position: 'relative', display: 'inline-flex' }}>
       <button
         type="button"
-        className="topbar-circle-btn"
+        className={`topbar-circle-btn ${compact ? 'public-nav-icon-btn' : ''}`}
         onClick={handleToggle}
         title="Platform Updates & Telegram Support"
         aria-label="Platform Updates & Telegram Support"
@@ -61,8 +61,6 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({ compact }) =
           position: 'relative',
           color: isOpen ? '#0284c7' : isDark ? '#cbd5e1' : '#475569',
           background: isOpen ? (isDark ? 'rgba(56, 189, 248, 0.15)' : '#e0f2fe') : undefined,
-          width: compact ? 36 : undefined,
-          height: compact ? 36 : undefined,
         }}
       >
         <Bell size={15} />
@@ -93,6 +91,7 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({ compact }) =
 
       {isOpen && (
         <div
+          className="notification-bell-dropdown"
           style={{
             position: 'absolute',
             top: 'calc(100% + 10px)',
