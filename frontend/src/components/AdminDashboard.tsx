@@ -71,7 +71,7 @@ export const AdminDashboard: React.FC = () => {
   const { theme } = useTheme();
   const { refreshConfig } = useSiteConfig();
   const isDark = theme === 'dark';
-  const [activeTab, setActiveTab] = useState<'services' | 'margins' | 'users' | 'provider' | 'telegram' | 'logs'>('services');
+  const [activeTab, setActiveTab] = useState<'services' | 'margins' | 'users' | 'orders' | 'provider' | 'telegram' | 'logs'>('services');
 
   // Stats & Data
   const [stats, setStats] = useState<any>(null);
@@ -79,8 +79,25 @@ export const AdminDashboard: React.FC = () => {
   const [categories, setCategories] = useState<string[]>([]);
   const [platforms, setPlatforms] = useState<string[]>([]);
   const [users, setUsers] = useState<any[]>([]);
+  const [adminOrders, setAdminOrders] = useState<any[]>([]);
   const [auditLogs, setAuditLogs] = useState<any[]>([]);
   const [settings, setSettings] = useState<any>(null);
+
+  // User & Order Filters / Detail Drawer
+  const [userSearch, setUserSearch] = useState('');
+  const [userRoleFilter, setUserRoleFilter] = useState<'all' | 'USER' | 'ADMIN'>('all');
+  const [userStatusFilter, setUserStatusFilter] = useState<'all' | 'active' | 'suspended'>('all');
+  const [isLoadingOrders, setIsLoadingOrders] = useState(false);
+  const [orderSearch, setOrderSearch] = useState('');
+  const [orderStatusFilter, setOrderStatusFilter] = useState('all');
+  const [orderProviderFilter, setOrderProviderFilter] = useState('all');
+  const [orderUserFilter, setOrderUserFilter] = useState('all');
+  const [detailUser, setDetailUser] = useState<any>(null);
+  const [detailUserOrders, setDetailUserOrders] = useState<any[]>([]);
+  const [detailUserTransactions, setDetailUserTransactions] = useState<any[]>([]);
+  const [detailUserTickets, setDetailUserTickets] = useState<any[]>([]);
+  const [isLoadingUserDetail, setIsLoadingUserDetail] = useState(false);
+  const [detailTab, setDetailTab] = useState<'orders' | 'transactions' | 'tickets'>('orders');
 
   // Loading States
   const [isLoadingStats, setIsLoadingStats] = useState(true);
@@ -190,16 +207,18 @@ export const AdminDashboard: React.FC = () => {
   const fetchStatsAndMeta = async () => {
     setIsLoadingStats(true);
     try {
-      const [statsRes, settingsRes, usersRes, auditRes, provRes, notifRes] = await Promise.all([
+      const [statsRes, settingsRes, usersRes, ordersRes, auditRes, provRes, notifRes] = await Promise.all([
         api.admin.getStats().catch(() => null),
         api.admin.getSettings().catch(() => null),
         api.admin.getAllUsers().catch(() => null),
+        api.admin.getAllOrders().catch(() => null),
         api.admin.getAuditLogs().catch(() => null),
         api.admin.getProviders().catch(() => null),
         api.admin.getNotifications().catch(() => null),
       ]);
 
       if (statsRes?.success) setStats(statsRes.stats);
+      if (ordersRes?.success) setAdminOrders(ordersRes.orders || []);
       if (provRes?.success) setProvidersList(provRes.providers || []);
       if (notifRes?.success) setSiteNotifications(notifRes.notifications || []);
       if (settingsRes?.success) {
@@ -922,11 +941,87 @@ export const AdminDashboard: React.FC = () => {
         setUsers((prev) =>
           prev.map((u) => (u.id === user.id ? { ...u, status: nextStatus } : u))
         );
+        setDetailUser((prev: any) => (prev && prev.id === user.id ? { ...prev, status: nextStatus } : prev));
       }
     } catch (err: any) {
       showToast(err.message || 'Failed to update user status', 'error');
     }
   };
+
+  // Fetch All Orders (with optional live sync)
+  const fetchAdminOrders = async (forceSync = false) => {
+    setIsLoadingOrders(true);
+    try {
+      const res = await api.admin.getAllOrders({ forceSync });
+      if (res?.success) {
+        setAdminOrders(res.orders || []);
+        if (forceSync) showToast('Orders synced with upstream providers', 'success');
+      }
+    } catch (err: any) {
+      showToast(err.message || 'Failed to load orders', 'error');
+    } finally {
+      setIsLoadingOrders(false);
+    }
+  };
+
+  // Open Full User Account Details Modal (Profile + Orders + Transactions + Tickets)
+  const openUserDetails = async (userId: string, initialTab: 'orders' | 'transactions' | 'tickets' = 'orders') => {
+    const fallbackUser = users.find((u) => u.id === userId) || { id: userId, username: 'Loading...' };
+    setDetailUser(fallbackUser);
+    setDetailTab(initialTab);
+    setDetailUserOrders([]);
+    setDetailUserTransactions([]);
+    setDetailUserTickets([]);
+    setIsLoadingUserDetail(true);
+    try {
+      const res = await api.admin.getUserDetails(userId);
+      if (res?.success) {
+        setDetailUser(res.user);
+        setDetailUserOrders(res.orders || []);
+        setDetailUserTransactions(res.transactions || []);
+        setDetailUserTickets(res.tickets || []);
+      }
+    } catch (err: any) {
+      showToast(err.message || 'Failed to load user details', 'error');
+    } finally {
+      setIsLoadingUserDetail(false);
+    }
+  };
+
+  const filteredUsers = useMemo(() => {
+    const q = userSearch.trim().toLowerCase();
+    return users.filter((u) => {
+      if (userRoleFilter !== 'all' && u.role !== userRoleFilter) return false;
+      if (userStatusFilter !== 'all' && u.status !== userStatusFilter) return false;
+      if (q) {
+        const match =
+          String(u.username || '').toLowerCase().includes(q) ||
+          String(u.email || '').toLowerCase().includes(q) ||
+          String(u.id || '').toLowerCase().includes(q);
+        if (!match) return false;
+      }
+      return true;
+    });
+  }, [users, userSearch, userRoleFilter, userStatusFilter]);
+
+  const filteredAdminOrders = useMemo(() => {
+    const q = orderSearch.trim().toLowerCase();
+    return adminOrders.filter((o) => {
+      if (orderStatusFilter !== 'all' && String(o.status || '').toUpperCase() !== orderStatusFilter) return false;
+      if (orderProviderFilter !== 'all' && String(o.provider || 'smmfollows').toLowerCase() !== orderProviderFilter.toLowerCase()) return false;
+      if (orderUserFilter !== 'all' && o.userId !== orderUserFilter) return false;
+      if (q) {
+        const match =
+          String(o.id || '').toLowerCase().includes(q) ||
+          String(o.username || '').toLowerCase().includes(q) ||
+          String(o.serviceName || '').toLowerCase().includes(q) ||
+          String(o.link || '').toLowerCase().includes(q) ||
+          String(o.externalOrderId || '').toLowerCase().includes(q);
+        if (!match) return false;
+      }
+      return true;
+    });
+  }, [adminOrders, orderSearch, orderStatusFilter, orderProviderFilter, orderUserFilter]);
 
   // Save Custom Site, Telegram Support, Admin Contact & Notification Settings
   const handleSaveSiteAndTelegram = async (e: React.FormEvent) => {
@@ -1366,6 +1461,15 @@ export const AdminDashboard: React.FC = () => {
           <Users size={16} />
           <span>User Accounts & Balances</span>
           <span className="admin-tab-counter">{users.length}</span>
+        </button>
+
+        <button
+          className={`admin-tab-item ${activeTab === 'orders' ? 'active' : ''}`}
+          onClick={() => setActiveTab('orders')}
+        >
+          <ShoppingBag size={16} />
+          <span>All User Orders</span>
+          <span className="admin-tab-counter">{adminOrders.length}</span>
         </button>
 
         <button
@@ -2050,7 +2154,40 @@ export const AdminDashboard: React.FC = () => {
           <div className="admin-panel-header">
             <div>
               <h3><Users size={18} color="#162399" /> Registered User Accounts & Balances</h3>
-              <p>Manage customer wallets, credit bonuses, or suspend accounts.</p>
+              <p>Inspect user accounts, order history, wallet transactions, tickets, or adjust balances.</p>
+            </div>
+            <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
+              <div style={{ position: 'relative' }}>
+                <Search size={14} style={{ position: 'absolute', left: 10, top: '50%', transform: 'translateY(-50%)', color: '#94a3b8' }} />
+                <input
+                  type="text"
+                  className="admin-input"
+                  style={{ paddingLeft: 32, height: 36, minWidth: 220 }}
+                  placeholder="Search username, email, ID..."
+                  value={userSearch}
+                  onChange={(e) => setUserSearch(e.target.value)}
+                />
+              </div>
+              <select
+                className="admin-select"
+                style={{ height: 36 }}
+                value={userRoleFilter}
+                onChange={(e) => setUserRoleFilter(e.target.value as any)}
+              >
+                <option value="all">All Roles</option>
+                <option value="USER">Users</option>
+                <option value="ADMIN">Admins</option>
+              </select>
+              <select
+                className="admin-select"
+                style={{ height: 36 }}
+                value={userStatusFilter}
+                onChange={(e) => setUserStatusFilter(e.target.value as any)}
+              >
+                <option value="all">All Status</option>
+                <option value="active">Active</option>
+                <option value="suspended">Suspended</option>
+              </select>
             </div>
           </div>
 
@@ -2061,99 +2198,386 @@ export const AdminDashboard: React.FC = () => {
                   <tr>
                     <th>User</th>
                     <th>Email</th>
-                    <th>Role</th>
+                    <th>Role / 2FA</th>
                     <th>Wallet Balance</th>
+                    <th>Total Spent</th>
+                    <th>Orders</th>
                     <th>Status</th>
                     <th>Created</th>
                     <th style={{ textAlign: 'right' }}>Actions</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {users.map((u) => (
-                    <tr key={u.id}>
-                      <td>
-                        <strong>{u.username}</strong>
+                  {filteredUsers.length === 0 ? (
+                    <tr>
+                      <td colSpan={9} style={{ textAlign: 'center', padding: 32, color: '#94a3b8' }}>
+                        No users match the current filters.
                       </td>
-                      <td style={{ color: isDark ? '#94a3b8' : '#64748b' }}>{u.email}</td>
-                      <td>
-                        <span
-                          style={{
-                            padding: '3px 8px',
-                            borderRadius: 6,
-                            fontSize: '0.72rem',
-                            fontWeight: 700,
-                            background: u.role === 'ADMIN'
-                              ? (isDark ? 'rgba(56, 189, 248, 0.2)' : '#e0f2fe')
-                              : (isDark ? '#334155' : '#f1f5f9'),
-                            color: u.role === 'ADMIN'
-                              ? (isDark ? '#38bdf8' : '#0369a1')
-                              : (isDark ? '#cbd5e1' : '#475569'),
-                          }}
-                        >
-                          {u.role}
-                        </span>
-                      </td>
-                      <td>
-                        <span style={{ color: '#16a34a', fontWeight: 800, fontFamily: 'var(--font-mono)' }}>
-                          ${Number(u.balance || 0).toFixed(3)}
-                        </span>
-                      </td>
-                      <td>
-                        <span
-                          style={{
-                            padding: '3px 8px',
-                            borderRadius: 6,
-                            fontSize: '0.72rem',
-                            fontWeight: 700,
-                            background: u.status === 'active'
-                              ? (isDark ? 'rgba(22, 163, 74, 0.2)' : '#dcfce7')
-                              : (isDark ? 'rgba(225, 29, 72, 0.2)' : '#fee2e2'),
-                            color: u.status === 'active'
-                              ? (isDark ? '#4ade80' : '#15803d')
-                              : (isDark ? '#fb7185' : '#b91c1c'),
-                          }}
-                        >
-                          {u.status}
-                        </span>
-                      </td>
-                      <td style={{ color: '#94a3b8', fontSize: '0.80rem' }}>
-                        {new Date(u.createdAt).toLocaleDateString()}
-                      </td>
-                      <td style={{ textAlign: 'right' }}>
-                        <div style={{ display: 'flex', gap: 6, justifyContent: 'flex-end' }}>
+                    </tr>
+                  ) : (
+                    filteredUsers.map((u) => (
+                      <tr key={u.id}>
+                        <td>
+                          <button
+                            type="button"
+                            onClick={() => openUserDetails(u.id, 'orders')}
+                            style={{
+                              background: 'none',
+                              border: 'none',
+                              padding: 0,
+                              cursor: 'pointer',
+                              fontWeight: 700,
+                              color: isDark ? '#38bdf8' : '#0284c7',
+                              textDecoration: 'underline',
+                              textUnderlineOffset: 3,
+                            }}
+                            title="View user account, orders, transactions & tickets"
+                          >
+                            {u.username}
+                          </button>
+                        </td>
+                        <td style={{ color: isDark ? '#94a3b8' : '#64748b', fontSize: '0.82rem' }}>{u.email}</td>
+                        <td>
+                          <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+                            <span
+                              style={{
+                                padding: '3px 8px',
+                                borderRadius: 6,
+                                fontSize: '0.72rem',
+                                fontWeight: 700,
+                                background: u.role === 'ADMIN'
+                                  ? (isDark ? 'rgba(56, 189, 248, 0.2)' : '#e0f2fe')
+                                  : (isDark ? '#334155' : '#f1f5f9'),
+                                color: u.role === 'ADMIN'
+                                  ? (isDark ? '#38bdf8' : '#0369a1')
+                                  : (isDark ? '#cbd5e1' : '#475569'),
+                              }}
+                            >
+                              {u.role}
+                            </span>
+                            {u.twoFactorEnabled && (
+                              <span
+                                title="2FA Enabled"
+                                style={{
+                                  padding: '2px 6px',
+                                  borderRadius: 6,
+                                  fontSize: '0.68rem',
+                                  fontWeight: 700,
+                                  background: isDark ? 'rgba(16, 185, 129, 0.2)' : '#dcfce7',
+                                  color: isDark ? '#34d399' : '#15803d',
+                                }}
+                              >
+                                2FA
+                              </span>
+                            )}
+                          </div>
+                        </td>
+                        <td>
+                          <span style={{ color: '#16a34a', fontWeight: 800, fontFamily: 'var(--font-mono)' }}>
+                            ${Number(u.balance || 0).toFixed(3)}
+                          </span>
+                        </td>
+                        <td style={{ fontFamily: 'var(--font-mono)', fontSize: '0.84rem', fontWeight: 600 }}>
+                          ${Number(u.totalSpent || 0).toFixed(3)}
+                        </td>
+                        <td>
                           <button
                             type="button"
                             className="btn-admin-secondary btn-admin-sm"
-                            onClick={() => {
-                              setSelectedUser(u);
-                              setAdjustAmount('25.00');
-                              setAdjustType('add');
+                            onClick={() => openUserDetails(u.id, 'orders')}
+                            title="Inspect user orders"
+                          >
+                            <ShoppingBag size={12} />
+                            <span>{u.totalOrders ?? 0}</span>
+                          </button>
+                        </td>
+                        <td>
+                          <span
+                            style={{
+                              padding: '3px 8px',
+                              borderRadius: 6,
+                              fontSize: '0.72rem',
+                              fontWeight: 700,
+                              background: u.status === 'active'
+                                ? (isDark ? 'rgba(22, 163, 74, 0.2)' : '#dcfce7')
+                                : (isDark ? 'rgba(225, 29, 72, 0.2)' : '#fee2e2'),
+                              color: u.status === 'active'
+                                ? (isDark ? '#4ade80' : '#15803d')
+                                : (isDark ? '#fb7185' : '#b91c1c'),
                             }}
                           >
-                            <DollarSign size={13} color="#16a34a" />
-                            Adjust Balance
-                          </button>
-
-                          {u.role !== 'ADMIN' && (
+                            {u.status}
+                          </span>
+                        </td>
+                        <td style={{ color: '#94a3b8', fontSize: '0.80rem' }}>
+                          {new Date(u.createdAt).toLocaleDateString()}
+                        </td>
+                        <td style={{ textAlign: 'right' }}>
+                          <div style={{ display: 'flex', gap: 6, justifyContent: 'flex-end' }}>
                             <button
                               type="button"
                               className="btn-admin-secondary btn-admin-sm"
-                              onClick={() => handleToggleUserStatus(u)}
+                              onClick={() => openUserDetails(u.id, 'orders')}
                             >
-                              {u.status === 'active' ? (
-                                <span style={{ color: '#e11d48' }}>Suspend</span>
-                              ) : (
-                                <span style={{ color: '#16a34a' }}>Activate</span>
-                              )}
+                              <Eye size={13} />
+                              Details
                             </button>
-                          )}
-                        </div>
-                      </td>
-                    </tr>
-                  ))}
+
+                            <button
+                              type="button"
+                              className="btn-admin-secondary btn-admin-sm"
+                              onClick={() => {
+                                setSelectedUser(u);
+                                setAdjustAmount('25.00');
+                                setAdjustType('add');
+                              }}
+                            >
+                              <DollarSign size={13} color="#16a34a" />
+                              Balance
+                            </button>
+
+                            {u.role !== 'ADMIN' && (
+                              <button
+                                type="button"
+                                className="btn-admin-secondary btn-admin-sm"
+                                onClick={() => handleToggleUserStatus(u)}
+                              >
+                                {u.status === 'active' ? (
+                                  <span style={{ color: '#e11d48' }}>Suspend</span>
+                                ) : (
+                                  <span style={{ color: '#16a34a' }}>Activate</span>
+                                )}
+                              </button>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                    ))
+                  )}
                 </tbody>
               </table>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* =========================================================================
+          TAB 3B: ALL USER ORDERS
+          ========================================================================= */}
+      {activeTab === 'orders' && (
+        <div className="admin-panel-card">
+          <div className="admin-panel-header">
+            <div>
+              <h3><ShoppingBag size={18} color="#162399" /> All User Orders & Provider Tracking</h3>
+              <p>Monitor every customer order, upstream provider ID, cost, profit, and live status. Click a username to inspect their full account.</p>
+            </div>
+            <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
+              <div style={{ position: 'relative' }}>
+                <Search size={14} style={{ position: 'absolute', left: 10, top: '50%', transform: 'translateY(-50%)', color: '#94a3b8' }} />
+                <input
+                  type="text"
+                  className="admin-input"
+                  style={{ paddingLeft: 32, height: 36, minWidth: 230 }}
+                  placeholder="Search order ID, user, link, service..."
+                  value={orderSearch}
+                  onChange={(e) => setOrderSearch(e.target.value)}
+                />
+              </div>
+              <select
+                className="admin-select"
+                style={{ height: 36 }}
+                value={orderStatusFilter}
+                onChange={(e) => setOrderStatusFilter(e.target.value)}
+              >
+                <option value="all">All Statuses</option>
+                <option value="PENDING">PENDING</option>
+                <option value="PROCESSING">PROCESSING</option>
+                <option value="IN_PROGRESS">IN_PROGRESS</option>
+                <option value="COMPLETED">COMPLETED</option>
+                <option value="PARTIAL">PARTIAL</option>
+                <option value="CANCELED">CANCELED</option>
+                <option value="ERROR">ERROR</option>
+              </select>
+              <select
+                className="admin-select"
+                style={{ height: 36 }}
+                value={orderProviderFilter}
+                onChange={(e) => setOrderProviderFilter(e.target.value)}
+              >
+                <option value="all">All Providers</option>
+                {Array.from(new Set(adminOrders.map((o) => o.provider || 'smmfollows'))).map((p) => (
+                  <option key={p} value={p}>{p}</option>
+                ))}
+              </select>
+              <select
+                className="admin-select"
+                style={{ height: 36 }}
+                value={orderUserFilter}
+                onChange={(e) => setOrderUserFilter(e.target.value)}
+              >
+                <option value="all">All Users</option>
+                {users.map((u) => (
+                  <option key={u.id} value={u.id}>{u.username}</option>
+                ))}
+              </select>
+              <button
+                type="button"
+                className="btn-admin-primary btn-admin-sm"
+                onClick={() => fetchAdminOrders(true)}
+                disabled={isLoadingOrders}
+              >
+                <RefreshCw size={14} className={isLoadingOrders ? 'spin' : ''} />
+                <span>{isLoadingOrders ? 'Syncing...' : 'Sync Live'}</span>
+              </button>
+            </div>
+          </div>
+
+          <div className="admin-panel-body">
+            <div className="admin-table-container">
+              <table className="admin-table">
+                <thead>
+                  <tr>
+                    <th>Order ID</th>
+                    <th>User</th>
+                    <th>Service & Provider</th>
+                    <th>Link</th>
+                    <th>Qty</th>
+                    <th>Charge / Cost / Profit</th>
+                    <th>Status</th>
+                    <th>Date</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {filteredAdminOrders.length === 0 ? (
+                    <tr>
+                      <td colSpan={8} style={{ textAlign: 'center', padding: 32, color: '#94a3b8' }}>
+                        No orders match the current filters.
+                      </td>
+                    </tr>
+                  ) : (
+                    filteredAdminOrders.slice(0, 200).map((o) => {
+                      const st = String(o.status || 'PROCESSING').toUpperCase();
+                      const statusBg =
+                        st === 'COMPLETED'
+                          ? (isDark ? 'rgba(22, 163, 74, 0.2)' : '#dcfce7')
+                          : st === 'CANCELED' || st === 'ERROR'
+                          ? (isDark ? 'rgba(225, 29, 72, 0.2)' : '#fee2e2')
+                          : st === 'PARTIAL'
+                          ? (isDark ? 'rgba(245, 158, 11, 0.2)' : '#fef3c7')
+                          : (isDark ? 'rgba(56, 189, 248, 0.2)' : '#e0f2fe');
+                      const statusColor =
+                        st === 'COMPLETED'
+                          ? (isDark ? '#4ade80' : '#15803d')
+                          : st === 'CANCELED' || st === 'ERROR'
+                          ? (isDark ? '#fb7185' : '#b91c1c')
+                          : st === 'PARTIAL'
+                          ? (isDark ? '#fbbf24' : '#b45309')
+                          : (isDark ? '#38bdf8' : '#0369a1');
+                      return (
+                        <tr key={o.id}>
+                          <td style={{ fontFamily: 'var(--font-mono)', fontSize: '0.78rem' }}>
+                            <div style={{ fontWeight: 700 }}>#{String(o.id).slice(0, 8)}</div>
+                            {o.externalOrderId && (
+                              <div style={{ color: '#94a3b8', fontSize: '0.72rem' }}>Ext: {o.externalOrderId}</div>
+                            )}
+                          </td>
+                          <td>
+                            <button
+                              type="button"
+                              onClick={() => openUserDetails(o.userId, 'orders')}
+                              style={{
+                                background: 'none',
+                                border: 'none',
+                                padding: 0,
+                                cursor: 'pointer',
+                                fontWeight: 700,
+                                color: isDark ? '#38bdf8' : '#0284c7',
+                                textDecoration: 'underline',
+                                textUnderlineOffset: 3,
+                              }}
+                              title="Open user account & orders"
+                            >
+                              {o.username}
+                            </button>
+                          </td>
+                          <td style={{ maxWidth: 260 }}>
+                            <div style={{ fontWeight: 600, fontSize: '0.82rem', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }} title={o.serviceName}>
+                              {o.serviceName}
+                            </div>
+                            <div style={{ fontSize: '0.73rem', color: '#94a3b8' }}>
+                              {o.provider || 'smmfollows'} · {o.platform}
+                            </div>
+                          </td>
+                          <td style={{ maxWidth: 180 }}>
+                            <a
+                              href={o.link}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              style={{
+                                color: isDark ? '#93c5fd' : '#2563eb',
+                                fontSize: '0.78rem',
+                                display: 'inline-block',
+                                maxWidth: 170,
+                                whiteSpace: 'nowrap',
+                                overflow: 'hidden',
+                                textOverflow: 'ellipsis',
+                              }}
+                              title={o.link}
+                            >
+                              {o.link}
+                            </a>
+                          </td>
+                          <td style={{ fontFamily: 'var(--font-mono)', fontSize: '0.82rem' }}>
+                            <div>{Number(o.quantity || 0).toLocaleString()}</div>
+                            {o.remains !== undefined && o.remains !== null && (
+                              <div style={{ fontSize: '0.70rem', color: '#94a3b8' }}>Rem: {o.remains}</div>
+                            )}
+                          </td>
+                          <td style={{ fontFamily: 'var(--font-mono)', fontSize: '0.78rem' }}>
+                            <div style={{ fontWeight: 700, color: isDark ? '#f8fafc' : '#0f172a' }}>
+                              ${Number(o.charge || 0).toFixed(3)}
+                            </div>
+                            <div style={{ fontSize: '0.71rem', color: '#94a3b8' }}>
+                              Cost ${Number(o.originalCost || 0).toFixed(3)} ·{' '}
+                              <span style={{ color: Number(o.profit || 0) >= 0 ? '#16a34a' : '#e11d48', fontWeight: 700 }}>
+                                +${Number(o.profit || 0).toFixed(3)}
+                              </span>
+                            </div>
+                          </td>
+                          <td>
+                            <span
+                              style={{
+                                padding: '3px 8px',
+                                borderRadius: 6,
+                                fontSize: '0.71rem',
+                                fontWeight: 700,
+                                background: statusBg,
+                                color: statusColor,
+                              }}
+                            >
+                              {st}
+                            </span>
+                            {o.isRefunded && (
+                              <div style={{ fontSize: '0.68rem', color: '#f59e0b', marginTop: 2, fontWeight: 700 }}>
+                                Refunded ${Number(o.refundAmount || 0).toFixed(3)}
+                              </div>
+                            )}
+                          </td>
+                          <td style={{ color: '#94a3b8', fontSize: '0.76rem', whiteSpace: 'nowrap' }}>
+                            {new Date(o.createdAt).toLocaleString()}
+                          </td>
+                        </tr>
+                      );
+                    })
+                  )}
+                </tbody>
+              </table>
+            </div>
+            {filteredAdminOrders.length > 200 && (
+              <div style={{ marginTop: 10, fontSize: '0.78rem', color: '#94a3b8', textAlign: 'right' }}>
+                Showing latest 200 of {filteredAdminOrders.length} matching orders. Use search or filters to narrow down.
+              </div>
+            )}
           </div>
         </div>
       )}
@@ -3295,6 +3719,310 @@ export const AdminDashboard: React.FC = () => {
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* =========================================================================
+          MODAL 3: USER ACCOUNT, ORDERS, TRANSACTIONS & TICKETS DETAIL
+          ========================================================================= */}
+      {detailUser && (
+        <div className="admin-modal-backdrop" onClick={() => setDetailUser(null)}>
+          <div
+            className="admin-modal-card"
+            style={{ maxWidth: 960, width: '95vw', maxHeight: '88vh', display: 'flex', flexDirection: 'column' }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="admin-modal-header">
+              <div>
+                <h3 style={{ display: 'flex', alignItems: 'center', gap: 10, margin: 0 }}>
+                  <Users size={18} color="#0284c7" />
+                  <span>Account Overview: {detailUser.username}</span>
+                </h3>
+                <div style={{ fontSize: '0.78rem', color: isDark ? '#94a3b8' : '#64748b', marginTop: 4 }}>
+                  ID: {detailUser.id} · Email: {detailUser.email || '***'} · Timezone: {detailUser.timezone || 'UTC'}
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setDetailUser(null)}
+                style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#94a3b8' }}
+              >
+                <X size={20} />
+              </button>
+            </div>
+
+            <div className="admin-modal-body" style={{ overflowY: 'auto', flex: 1 }}>
+              {/* Account Summary Cards */}
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 12, marginBottom: 18 }}>
+                <div style={{ background: isDark ? '#0f172a' : '#f8fafc', padding: '12px 14px', borderRadius: 10, border: `1px solid ${isDark ? '#334155' : '#e2e8f0'}` }}>
+                  <div style={{ fontSize: '0.72rem', color: '#94a3b8', fontWeight: 700, textTransform: 'uppercase' }}>Wallet Balance</div>
+                  <div style={{ fontSize: '1.15rem', fontWeight: 800, color: '#16a34a', fontFamily: 'var(--font-mono)', marginTop: 4 }}>
+                    ${Number(detailUser.balance || 0).toFixed(3)}
+                  </div>
+                </div>
+                <div style={{ background: isDark ? '#0f172a' : '#f8fafc', padding: '12px 14px', borderRadius: 10, border: `1px solid ${isDark ? '#334155' : '#e2e8f0'}` }}>
+                  <div style={{ fontSize: '0.72rem', color: '#94a3b8', fontWeight: 700, textTransform: 'uppercase' }}>Total Spent</div>
+                  <div style={{ fontSize: '1.15rem', fontWeight: 800, color: isDark ? '#f8fafc' : '#0f172a', fontFamily: 'var(--font-mono)', marginTop: 4 }}>
+                    ${Number(detailUser.totalSpent || 0).toFixed(3)}
+                  </div>
+                </div>
+                <div style={{ background: isDark ? '#0f172a' : '#f8fafc', padding: '12px 14px', borderRadius: 10, border: `1px solid ${isDark ? '#334155' : '#e2e8f0'}` }}>
+                  <div style={{ fontSize: '0.72rem', color: '#94a3b8', fontWeight: 700, textTransform: 'uppercase' }}>Total Orders</div>
+                  <div style={{ fontSize: '1.15rem', fontWeight: 800, color: isDark ? '#38bdf8' : '#0284c7', fontFamily: 'var(--font-mono)', marginTop: 4 }}>
+                    {detailUserOrders.length}
+                  </div>
+                </div>
+                <div style={{ background: isDark ? '#0f172a' : '#f8fafc', padding: '12px 14px', borderRadius: 10, border: `1px solid ${isDark ? '#334155' : '#e2e8f0'}` }}>
+                  <div style={{ fontSize: '0.72rem', color: '#94a3b8', fontWeight: 700, textTransform: 'uppercase' }}>Security & Status</div>
+                  <div style={{ display: 'flex', gap: 6, marginTop: 6, flexWrap: 'wrap' }}>
+                    <span style={{ padding: '2px 7px', borderRadius: 6, fontSize: '0.72rem', fontWeight: 700, background: detailUser.status === 'active' ? 'rgba(22,163,74,0.18)' : 'rgba(225,29,72,0.18)', color: detailUser.status === 'active' ? '#16a34a' : '#e11d48' }}>
+                      {detailUser.status || 'active'}
+                    </span>
+                    <span style={{ padding: '2px 7px', borderRadius: 6, fontSize: '0.72rem', fontWeight: 700, background: detailUser.twoFactorEnabled ? 'rgba(16,185,129,0.18)' : 'rgba(148,163,184,0.18)', color: detailUser.twoFactorEnabled ? '#10b981' : '#94a3b8' }}>
+                      {detailUser.twoFactorEnabled ? '2FA ON' : '2FA OFF'}
+                    </span>
+                  </div>
+                </div>
+              </div>
+
+              {/* Quick Actions */}
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10, marginBottom: 16 }}>
+                <div style={{ display: 'flex', gap: 8 }}>
+                  <button
+                    type="button"
+                    className={detailTab === 'orders' ? 'btn-admin-primary btn-admin-sm' : 'btn-admin-secondary btn-admin-sm'}
+                    onClick={() => setDetailTab('orders')}
+                  >
+                    <ShoppingBag size={13} />
+                    <span>Orders ({detailUserOrders.length})</span>
+                  </button>
+                  <button
+                    type="button"
+                    className={detailTab === 'transactions' ? 'btn-admin-primary btn-admin-sm' : 'btn-admin-secondary btn-admin-sm'}
+                    onClick={() => setDetailTab('transactions')}
+                  >
+                    <DollarSign size={13} />
+                    <span>Transactions ({detailUserTransactions.length})</span>
+                  </button>
+                  <button
+                    type="button"
+                    className={detailTab === 'tickets' ? 'btn-admin-primary btn-admin-sm' : 'btn-admin-secondary btn-admin-sm'}
+                    onClick={() => setDetailTab('tickets')}
+                  >
+                    <AlertCircle size={13} />
+                    <span>Tickets ({detailUserTickets.length})</span>
+                  </button>
+                </div>
+
+                <div style={{ display: 'flex', gap: 8 }}>
+                  <button
+                    type="button"
+                    className="btn-admin-secondary btn-admin-sm"
+                    onClick={() => {
+                      setSelectedUser(detailUser);
+                      setAdjustAmount('25.00');
+                      setAdjustType('add');
+                    }}
+                  >
+                    <DollarSign size={13} color="#16a34a" />
+                    Adjust Balance
+                  </button>
+                  {detailUser.role !== 'ADMIN' && (
+                    <button
+                      type="button"
+                      className="btn-admin-secondary btn-admin-sm"
+                      onClick={() => handleToggleUserStatus(detailUser)}
+                    >
+                      {detailUser.status === 'active' ? (
+                        <span style={{ color: '#e11d48' }}>Suspend User</span>
+                      ) : (
+                        <span style={{ color: '#16a34a' }}>Activate User</span>
+                      )}
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              {isLoadingUserDetail ? (
+                <div style={{ padding: 36, textAlign: 'center', color: '#94a3b8' }}>
+                  Loading account records...
+                </div>
+              ) : (
+                <>
+                  {detailTab === 'orders' && (
+                    <div className="admin-table-container">
+                      <table className="admin-table">
+                        <thead>
+                          <tr>
+                            <th>Order</th>
+                            <th>Service</th>
+                            <th>Link</th>
+                            <th>Qty</th>
+                            <th>Charge / Profit</th>
+                            <th>Status</th>
+                            <th>Date</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {detailUserOrders.length === 0 ? (
+                            <tr>
+                              <td colSpan={7} style={{ textAlign: 'center', padding: 24, color: '#94a3b8' }}>
+                                This user has not placed any orders yet.
+                              </td>
+                            </tr>
+                          ) : (
+                            detailUserOrders.map((o) => (
+                              <tr key={o.id}>
+                                <td style={{ fontFamily: 'var(--font-mono)', fontSize: '0.76rem' }}>
+                                  <div>#{String(o.id).slice(0, 8)}</div>
+                                  {o.externalOrderId && (
+                                    <div style={{ fontSize: '0.70rem', color: '#94a3b8' }}>Ext: {o.externalOrderId}</div>
+                                  )}
+                                </td>
+                                <td style={{ maxWidth: 220 }}>
+                                  <div style={{ fontWeight: 600, fontSize: '0.80rem', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }} title={o.serviceName}>
+                                    {o.serviceName}
+                                  </div>
+                                  <div style={{ fontSize: '0.71rem', color: '#94a3b8' }}>{o.provider || 'smmfollows'}</div>
+                                </td>
+                                <td style={{ maxWidth: 160 }}>
+                                  <a
+                                    href={o.link}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    style={{ color: isDark ? '#93c5fd' : '#2563eb', fontSize: '0.76rem', display: 'inline-block', maxWidth: 150, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}
+                                    title={o.link}
+                                  >
+                                    {o.link}
+                                  </a>
+                                </td>
+                                <td style={{ fontFamily: 'var(--font-mono)', fontSize: '0.80rem' }}>{Number(o.quantity || 0).toLocaleString()}</td>
+                                <td style={{ fontFamily: 'var(--font-mono)', fontSize: '0.78rem' }}>
+                                  <div>${Number(o.charge || 0).toFixed(3)}</div>
+                                  <div style={{ fontSize: '0.70rem', color: '#16a34a' }}>+${Number(o.profit || 0).toFixed(3)}</div>
+                                </td>
+                                <td>
+                                  <span style={{ padding: '2px 7px', borderRadius: 6, fontSize: '0.70rem', fontWeight: 700, background: isDark ? '#334155' : '#f1f5f9' }}>
+                                    {o.status}
+                                  </span>
+                                </td>
+                                <td style={{ fontSize: '0.74rem', color: '#94a3b8', whiteSpace: 'nowrap' }}>
+                                  {new Date(o.createdAt).toLocaleString()}
+                                </td>
+                              </tr>
+                            ))
+                          )}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+
+                  {detailTab === 'transactions' && (
+                    <div className="admin-table-container">
+                      <table className="admin-table">
+                        <thead>
+                          <tr>
+                            <th>Type</th>
+                            <th>Amount</th>
+                            <th>Balance Change</th>
+                            <th>Description</th>
+                            <th>Date</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {detailUserTransactions.length === 0 ? (
+                            <tr>
+                              <td colSpan={5} style={{ textAlign: 'center', padding: 24, color: '#94a3b8' }}>
+                                No wallet transactions found.
+                              </td>
+                            </tr>
+                          ) : (
+                            detailUserTransactions.map((tx) => {
+                              const isCredit = tx.balanceAfter >= tx.balanceBefore;
+                              return (
+                                <tr key={tx.id}>
+                                  <td>
+                                    <span style={{ padding: '2px 7px', borderRadius: 6, fontSize: '0.70rem', fontWeight: 700, background: isCredit ? 'rgba(22,163,74,0.16)' : 'rgba(225,29,72,0.16)', color: isCredit ? '#16a34a' : '#e11d48' }}>
+                                      {tx.type}
+                                    </span>
+                                  </td>
+                                  <td style={{ fontFamily: 'var(--font-mono)', fontWeight: 700, color: isCredit ? '#16a34a' : '#e11d48' }}>
+                                    {isCredit ? '+' : '-'}${Number(tx.amount || 0).toFixed(3)}
+                                  </td>
+                                  <td style={{ fontFamily: 'var(--font-mono)', fontSize: '0.78rem' }}>
+                                    ${Number(tx.balanceBefore || 0).toFixed(3)} → ${Number(tx.balanceAfter || 0).toFixed(3)}
+                                  </td>
+                                  <td style={{ fontSize: '0.80rem', maxWidth: 280 }}>{tx.description}</td>
+                                  <td style={{ fontSize: '0.74rem', color: '#94a3b8', whiteSpace: 'nowrap' }}>
+                                    {new Date(tx.createdAt).toLocaleString()}
+                                  </td>
+                                </tr>
+                              );
+                            })
+                          )}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+
+                  {detailTab === 'tickets' && (
+                    <div className="admin-table-container">
+                      <table className="admin-table">
+                        <thead>
+                          <tr>
+                            <th>Ticket #</th>
+                            <th>Subject</th>
+                            <th>Order IDs</th>
+                            <th>Message</th>
+                            <th>Status</th>
+                            <th>Date</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {detailUserTickets.length === 0 ? (
+                            <tr>
+                              <td colSpan={6} style={{ textAlign: 'center', padding: 24, color: '#94a3b8' }}>
+                                No support tickets submitted by this user.
+                              </td>
+                            </tr>
+                          ) : (
+                            detailUserTickets.map((t) => (
+                              <tr key={t.id}>
+                                <td style={{ fontFamily: 'var(--font-mono)', fontWeight: 700 }}>#{t.ticketNumber}</td>
+                                <td style={{ fontSize: '0.80rem', fontWeight: 600 }}>
+                                  {t.subjectType}{t.subType ? ` · ${t.subType}` : ''}
+                                </td>
+                                <td style={{ fontFamily: 'var(--font-mono)', fontSize: '0.76rem' }}>{t.orderIds || '—'}</td>
+                                <td style={{ fontSize: '0.80rem', maxWidth: 280 }}>{t.message}</td>
+                                <td>
+                                  <span style={{ padding: '2px 7px', borderRadius: 6, fontSize: '0.70rem', fontWeight: 700, background: isDark ? '#334155' : '#f1f5f9' }}>
+                                    {t.status}
+                                  </span>
+                                </td>
+                                <td style={{ fontSize: '0.74rem', color: '#94a3b8', whiteSpace: 'nowrap' }}>
+                                  {new Date(t.createdAt).toLocaleString()}
+                                </td>
+                              </tr>
+                            ))
+                          )}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+                </>
+              )}
+            </div>
+
+            <div className="admin-modal-footer">
+              <button
+                type="button"
+                className="btn-admin-secondary"
+                onClick={() => setDetailUser(null)}
+              >
+                Close
+              </button>
+            </div>
           </div>
         </div>
       )}

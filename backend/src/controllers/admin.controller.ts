@@ -113,13 +113,82 @@ export class AdminController {
   }
 
   /**
-   * List all registered users (with private fields stripped and emails/API keys masked)
+   * List all registered users (with private fields stripped, emails/API keys masked, and order/spend stats)
    */
   public static async getAllUsers(req: AuthenticatedRequest, res: Response): Promise<void> {
     const db = DatabaseService.getInstance();
-    const users = db.getUsers().map((u) => toAdminUserSummary(toSafeUser(u)));
+    const allOrders = db.getOrders();
+    const allTransactions = db.getTransactions();
+    const allTickets = db.getTickets();
+
+    const users = db.getUsers().map((u) => {
+      const userOrders = allOrders.filter((o) => o.userId === u.id);
+      const billableOrders = userOrders.filter((o) => o.status !== 'CANCELED' && !o.isRefunded);
+      const totalSpent = Number(
+        billableOrders.reduce((sum, o) => sum + (o.charge || 0), 0).toFixed(3)
+      );
+      const lastOrderAt = userOrders.length > 0
+        ? userOrders.reduce((latest, o) => (o.createdAt > latest ? o.createdAt : latest), userOrders[0].createdAt)
+        : null;
+
+      return {
+        ...toAdminUserSummary(toSafeUser(u)),
+        totalOrders: userOrders.length,
+        totalSpent,
+        lastOrderAt,
+        transactionCount: allTransactions.filter((t) => t.userId === u.id).length,
+        ticketCount: allTickets.filter((t) => t.userId === u.id).length,
+      };
+    });
 
     res.json({ success: true, total: users.length, users });
+  }
+
+  /**
+   * Get full account overview for a single user: profile summary, orders, transactions, and tickets
+   */
+  public static async getUserDetails(req: AuthenticatedRequest, res: Response): Promise<void> {
+    const db = DatabaseService.getInstance();
+    const userId = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
+
+    const targetUser = db.getUserById(userId);
+    if (!targetUser) {
+      res.status(404).json({ success: false, error: 'User not found' });
+      return;
+    }
+
+    const orders = db
+      .getOrdersByUserId(userId)
+      .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+
+    const transactions = db
+      .getTransactionsByUserId(userId)
+      .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+
+    const tickets = db
+      .getTicketsByUserId(userId)
+      .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+
+    const billableOrders = orders.filter((o) => o.status !== 'CANCELED' && !o.isRefunded);
+    const totalSpent = Number(
+      billableOrders.reduce((sum, o) => sum + (o.charge || 0), 0).toFixed(3)
+    );
+    const totalProfit = Number(
+      billableOrders.reduce((sum, o) => sum + (o.profit || 0), 0).toFixed(3)
+    );
+
+    res.json({
+      success: true,
+      user: {
+        ...toAdminUserSummary(toSafeUser(targetUser)),
+        totalOrders: orders.length,
+        totalSpent,
+        totalProfit,
+      },
+      orders,
+      transactions,
+      tickets,
+    });
   }
 
   /**
@@ -182,6 +251,11 @@ export class AdminController {
       return;
     }
 
+    if (targetUser.id === req.user?.id) {
+      res.status(400).json({ success: false, error: 'Cannot change status of your own account' });
+      return;
+    }
+
     if (targetUser.role === 'ADMIN') {
       res.status(400).json({ success: false, error: 'Cannot suspend admin accounts' });
       return;
@@ -205,7 +279,7 @@ export class AdminController {
   }
 
   /**
-   * Get all orders with full provider details
+   * Get all orders with full provider details and optional filters
    */
   public static async getAllOrders(req: AuthenticatedRequest, res: Response): Promise<void> {
     const db = DatabaseService.getInstance();
@@ -217,6 +291,33 @@ export class AdminController {
     } catch (err: any) {
       console.warn('Auto live-sync active orders for admin warning:', err.message);
     }
+
+    const userIdFilter = typeof req.query.userId === 'string' ? req.query.userId.trim() : '';
+    const statusFilter = typeof req.query.status === 'string' ? req.query.status.trim().toUpperCase() : '';
+    const providerFilter = typeof req.query.provider === 'string' ? req.query.provider.trim().toLowerCase() : '';
+    const searchFilter = typeof req.query.search === 'string' ? req.query.search.trim().toLowerCase() : '';
+
+    if (userIdFilter) {
+      orders = orders.filter((o) => o.userId === userIdFilter);
+    }
+    if (statusFilter && statusFilter !== 'ALL') {
+      orders = orders.filter((o) => String(o.status || '').toUpperCase() === statusFilter);
+    }
+    if (providerFilter && providerFilter !== 'all') {
+      orders = orders.filter((o) => String(o.provider || 'smmfollows').toLowerCase() === providerFilter);
+    }
+    if (searchFilter) {
+      orders = orders.filter(
+        (o) =>
+          o.id.toLowerCase().includes(searchFilter) ||
+          String(o.username || '').toLowerCase().includes(searchFilter) ||
+          String(o.serviceName || '').toLowerCase().includes(searchFilter) ||
+          String(o.link || '').toLowerCase().includes(searchFilter) ||
+          String(o.externalOrderId || '').toLowerCase().includes(searchFilter)
+      );
+    }
+
+    orders.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
 
     res.json({ success: true, total: orders.length, orders });
   }

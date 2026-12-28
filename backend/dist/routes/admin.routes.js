@@ -3,14 +3,16 @@ Object.defineProperty(exports, "__esModule", { value: true });
 const express_1 = require("express");
 const admin_controller_1 = require("../controllers/admin.controller");
 const auth_middleware_1 = require("../middleware/auth.middleware");
+const rateLimiter_1 = require("../middleware/rateLimiter");
 const validator_1 = require("../middleware/validator");
 const router = (0, express_1.Router)();
-// Protect all admin routes
-router.use(auth_middleware_1.authenticate, auth_middleware_1.requireAdmin);
+// Protect all admin routes with rate limiting, JWT authentication, and admin role check
+router.use(rateLimiter_1.adminLimiter, auth_middleware_1.authenticate, auth_middleware_1.requireAdmin);
 router.get('/stats', admin_controller_1.AdminController.getStats);
 router.get('/users', admin_controller_1.AdminController.getAllUsers);
-router.post('/users/balance', admin_controller_1.AdminController.adjustUserBalance);
-router.post('/users/status', admin_controller_1.AdminController.toggleUserStatus);
+router.get('/users/:id/details', admin_controller_1.AdminController.getUserDetails);
+router.post('/users/balance', (0, validator_1.validateBody)(validator_1.adjustUserBalanceSchema), admin_controller_1.AdminController.adjustUserBalance);
+router.post('/users/status', (0, validator_1.validateBody)(validator_1.toggleUserStatusSchema), admin_controller_1.AdminController.toggleUserStatus);
 router.get('/orders', admin_controller_1.AdminController.getAllOrders);
 router.put('/services/:id', (0, validator_1.validateBody)(validator_1.updateIndividualServiceSchema), admin_controller_1.AdminController.updateService);
 router.delete('/services/:id', admin_controller_1.AdminController.deleteService);
@@ -22,16 +24,16 @@ router.post('/services/delete-by-filter', admin_controller_1.AdminController.del
 router.post('/services/import', admin_controller_1.AdminController.importServices);
 // Providers Management
 router.get('/providers', admin_controller_1.AdminController.getProviders);
-router.post('/providers', admin_controller_1.AdminController.addProvider);
-router.put('/providers/:id', admin_controller_1.AdminController.updateProvider);
+router.post('/providers', (0, validator_1.validateBody)(validator_1.addProviderSchema), admin_controller_1.AdminController.addProvider);
+router.put('/providers/:id', (0, validator_1.validateBody)(validator_1.updateProviderSchema), admin_controller_1.AdminController.updateProvider);
 router.delete('/providers/:id', admin_controller_1.AdminController.deleteProvider);
 router.get('/providers/:id/raw-services', admin_controller_1.AdminController.getProviderRawServices);
 router.get('/settings', admin_controller_1.AdminController.getSettings);
 router.post('/settings', (0, validator_1.validateBody)(validator_1.updateProviderSettingsSchema), admin_controller_1.AdminController.updateSettings);
 router.post('/settings/test-telegram', admin_controller_1.AdminController.testTelegram);
 router.get('/notifications', admin_controller_1.AdminController.getNotifications);
-router.post('/notifications', admin_controller_1.AdminController.createNotification);
-router.put('/notifications/:id', admin_controller_1.AdminController.updateNotification);
+router.post('/notifications', (0, validator_1.validateBody)(validator_1.notificationSchema), admin_controller_1.AdminController.createNotification);
+router.put('/notifications/:id', (0, validator_1.validateBody)(validator_1.updateNotificationSchema), admin_controller_1.AdminController.updateNotification);
 router.delete('/notifications/:id', admin_controller_1.AdminController.deleteNotification);
 router.get('/audit-logs', admin_controller_1.AdminController.getAuditLogs);
 exports.default = router;

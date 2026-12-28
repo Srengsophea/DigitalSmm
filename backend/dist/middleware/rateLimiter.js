@@ -3,7 +3,7 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
     return (mod && mod.__esModule) ? mod : { "default": mod };
 };
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.ticketLimiter = exports.orderLimiter = exports.otpLimiter = exports.authLimiter = exports.apiLimiter = void 0;
+exports.khqrLimiter = exports.adminLimiter = exports.ticketLimiter = exports.orderLimiter = exports.otpLimiter = exports.authLimiter = exports.apiLimiter = void 0;
 const express_rate_limit_1 = __importDefault(require("express-rate-limit"));
 const proxyValidateConfig = {
     xForwardedForHeader: false,
@@ -67,5 +67,29 @@ exports.ticketLimiter = (0, express_rate_limit_1.default)({
     message: {
         success: false,
         error: 'Ticket submission limit reached. Please wait a few minutes before submitting more support tickets.',
+    },
+});
+// Admin endpoint rate limit: 120 requests per minute per IP
+exports.adminLimiter = (0, express_rate_limit_1.default)({
+    windowMs: 60 * 1000,
+    max: 120,
+    standardHeaders: true,
+    legacyHeaders: false,
+    validate: proxyValidateConfig,
+    message: {
+        success: false,
+        error: 'Admin request rate limit exceeded. Please wait a moment.',
+    },
+});
+// KHQR payment endpoint rate limit: 25 requests per minute per IP
+exports.khqrLimiter = (0, express_rate_limit_1.default)({
+    windowMs: 60 * 1000,
+    max: 25,
+    standardHeaders: true,
+    legacyHeaders: false,
+    validate: proxyValidateConfig,
+    message: {
+        success: false,
+        error: 'Too many payment verification requests. Please wait a moment.',
     },
 });

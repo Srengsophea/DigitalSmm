@@ -6,6 +6,7 @@ import { User } from '../models/types';
 
 export interface AuthenticatedRequest extends Request {
   user?: User;
+  authMethod?: 'jwt' | 'api_key';
 }
 
 export const authenticate = (req: AuthenticatedRequest, res: Response, next: NextFunction): void => {
@@ -18,6 +19,7 @@ export const authenticate = (req: AuthenticatedRequest, res: Response, next: Nex
     const user = db.getUserByApiKey(apiKeyHeader);
     if (user && user.status === 'active') {
       req.user = user;
+      req.authMethod = 'api_key';
       return next();
     }
     res.status(401).json({ success: false, error: 'Invalid or inactive API key' });
@@ -51,7 +53,7 @@ export const authenticate = (req: AuthenticatedRequest, res: Response, next: Nex
     }
 
     // Dynamic Session Revocation: Reject older JWTs if tokenVersion was incremented on password change
-    if (user.tokenVersion && decoded.tokenVersion !== undefined && decoded.tokenVersion < user.tokenVersion) {
+    if (user.tokenVersion && (decoded.tokenVersion === undefined || decoded.tokenVersion < user.tokenVersion)) {
       res.status(401).json({
         success: false,
         error: 'Session has been revoked due to credential changes. Please sign in again.',
@@ -60,6 +62,7 @@ export const authenticate = (req: AuthenticatedRequest, res: Response, next: Nex
     }
 
     req.user = user;
+    req.authMethod = 'jwt';
     next();
   } catch (err: any) {
     res.status(401).json({ success: false, error: 'Session expired or invalid token' });
@@ -69,6 +72,11 @@ export const authenticate = (req: AuthenticatedRequest, res: Response, next: Nex
 export const requireAdmin = (req: AuthenticatedRequest, res: Response, next: NextFunction): void => {
   if (!req.user) {
     res.status(401).json({ success: false, error: 'Authentication required' });
+    return;
+  }
+
+  if (req.authMethod === 'api_key') {
+    res.status(403).json({ success: false, error: 'Admin endpoints require an authenticated web session' });
     return;
   }
 

@@ -70,3 +70,29 @@ export const ticketLimiter = rateLimit({
   },
 });
 
+// Admin endpoint rate limit: 120 requests per minute per IP
+export const adminLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  max: 120,
+  standardHeaders: true,
+  legacyHeaders: false,
+  validate: proxyValidateConfig,
+  message: {
+    success: false,
+    error: 'Admin request rate limit exceeded. Please wait a moment.',
+  },
+});
+
+// KHQR payment endpoint rate limit: 25 requests per minute per IP
+export const khqrLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  max: 25,
+  standardHeaders: true,
+  legacyHeaders: false,
+  validate: proxyValidateConfig,
+  message: {
+    success: false,
+    error: 'Too many payment verification requests. Please wait a moment.',
+  },
+});
+

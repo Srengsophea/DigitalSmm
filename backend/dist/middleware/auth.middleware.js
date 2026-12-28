@@ -16,6 +16,7 @@ const authenticate = (req, res, next) => {
         const user = db.getUserByApiKey(apiKeyHeader);
         if (user && user.status === 'active') {
             req.user = user;
+            req.authMethod = 'api_key';
             return next();
         }
         res.status(401).json({ success: false, error: 'Invalid or inactive API key' });
@@ -39,7 +40,7 @@ const authenticate = (req, res, next) => {
             return;
         }
         // Dynamic Session Revocation: Reject older JWTs if tokenVersion was incremented on password change
-        if (user.tokenVersion && decoded.tokenVersion !== undefined && decoded.tokenVersion < user.tokenVersion) {
+        if (user.tokenVersion && (decoded.tokenVersion === undefined || decoded.tokenVersion < user.tokenVersion)) {
             res.status(401).json({
                 success: false,
                 error: 'Session has been revoked due to credential changes. Please sign in again.',
@@ -47,6 +48,7 @@ const authenticate = (req, res, next) => {
             return;
         }
         req.user = user;
+        req.authMethod = 'jwt';
         next();
     }
     catch (err) {
@@ -57,6 +59,10 @@ exports.authenticate = authenticate;
 const requireAdmin = (req, res, next) => {
     if (!req.user) {
         res.status(401).json({ success: false, error: 'Authentication required' });
+        return;
+    }
+    if (req.authMethod === 'api_key') {
+        res.status(403).json({ success: false, error: 'Admin endpoints require an authenticated web session' });
         return;
     }
     if (req.user.role !== 'ADMIN') {

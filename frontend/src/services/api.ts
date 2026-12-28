@@ -355,6 +355,12 @@ export const api = {
       });
       return handleResponse<any>(res);
     },
+    async getUserDetails(userId: string) {
+      const res = await fetch(`${API_BASE}/admin/users/${encodeURIComponent(userId)}/details`, {
+        headers: { ...getAuthHeader() },
+      });
+      return handleResponse<any>(res);
+    },
     async toggleStatus(userId: string, status: 'active' | 'suspended') {
       const res = await fetch(`${API_BASE}/admin/users/status`, {
         method: 'POST',
@@ -363,8 +369,15 @@ export const api = {
       });
       return handleResponse<any>(res);
     },
-    async getAllOrders() {
-      const res = await fetch(`${API_BASE}/admin/orders`, {
+    async getAllOrders(params?: { userId?: string; status?: string; provider?: string; search?: string; forceSync?: boolean }) {
+      const query = new URLSearchParams();
+      if (params?.userId) query.append('userId', params.userId);
+      if (params?.status && params.status !== 'all') query.append('status', params.status);
+      if (params?.provider && params.provider !== 'all') query.append('provider', params.provider);
+      if (params?.search) query.append('search', params.search);
+      if (params?.forceSync) query.append('forceSync', 'true');
+      const qs = query.toString();
+      const res = await fetch(`${API_BASE}/admin/orders${qs ? `?${qs}` : ''}`, {
         headers: { ...getAuthHeader() },
       });
       return handleResponse<any>(res);
