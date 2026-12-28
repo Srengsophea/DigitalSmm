@@ -22,6 +22,8 @@ export const AdminLoginPage: React.FC<AdminLoginPageProps> = ({ onNavigate }) =>
   const { login, logout } = useAuth();
   const [adminIdentifier, setAdminIdentifier] = useState('');
   const [password, setPassword] = useState('');
+  const [twoFactorCode, setTwoFactorCode] = useState('');
+  const [requires2FA, setRequires2FA] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -37,12 +39,22 @@ export const AdminLoginPage: React.FC<AdminLoginPageProps> = ({ onNavigate }) =>
       return;
     }
 
+    if (requires2FA && !twoFactorCode.trim()) {
+      setErrorMessage('Please enter your 6-digit 2FA authenticator code.');
+      return;
+    }
+
     setIsLoading(true);
     try {
-      const res = await login(adminIdentifier.trim(), password);
+      const res = await login(
+        adminIdentifier.trim(),
+        password,
+        requires2FA ? twoFactorCode.trim() : undefined
+      );
 
       if (res.requires2FA) {
-        setErrorMessage('Two-Factor Authentication is enabled for this administrator account. Please log in through the main login portal to submit your 2FA security code.');
+        setRequires2FA(true);
+        setErrorMessage(null);
         return;
       }
 
@@ -242,76 +254,146 @@ export const AdminLoginPage: React.FC<AdminLoginPageProps> = ({ onNavigate }) =>
 
         {/* Form */}
         <form onSubmit={handleAdminSubmit}>
-          {/* Admin Identifier */}
-          <div style={{ marginBottom: 16 }}>
-            <label style={{ display: 'block', fontSize: '0.80rem', fontWeight: 600, color: '#cbd5e1', marginBottom: 6 }}>
-              Administrator Identifier
-            </label>
-            <div style={{ position: 'relative' }}>
-              <Mail size={16} color="#38bdf8" style={{ position: 'absolute', left: 14, top: 13 }} />
-              <input
-                type="text"
-                required
-                placeholder="Administrator username or email"
-                value={adminIdentifier}
-                onChange={(e) => setAdminIdentifier(e.target.value)}
-                autoComplete="username"
-                style={{
-                  width: '100%',
-                  padding: '11px 14px 11px 40px',
-                  background: 'rgba(0, 0, 0, 0.4)',
-                  border: '1px solid rgba(2, 132, 199, 0.4)',
-                  borderRadius: 10,
-                  color: '#ffffff',
-                  fontSize: '0.88rem',
-                  outline: 'none',
-                }}
-              />
-            </div>
-          </div>
+          {!requires2FA ? (
+            <>
+              {/* Admin Identifier */}
+              <div style={{ marginBottom: 16 }}>
+                <label style={{ display: 'block', fontSize: '0.80rem', fontWeight: 600, color: '#cbd5e1', marginBottom: 6 }}>
+                  Administrator Identifier
+                </label>
+                <div style={{ position: 'relative' }}>
+                  <Mail size={16} color="#38bdf8" style={{ position: 'absolute', left: 14, top: 13 }} />
+                  <input
+                    type="text"
+                    required
+                    placeholder="Administrator username or email"
+                    value={adminIdentifier}
+                    onChange={(e) => setAdminIdentifier(e.target.value)}
+                    autoComplete="username"
+                    style={{
+                      width: '100%',
+                      padding: '11px 14px 11px 40px',
+                      background: 'rgba(0, 0, 0, 0.4)',
+                      border: '1px solid rgba(2, 132, 199, 0.4)',
+                      borderRadius: 10,
+                      color: '#ffffff',
+                      fontSize: '0.88rem',
+                      outline: 'none',
+                    }}
+                  />
+                </div>
+              </div>
 
-          {/* Admin Password */}
-          <div style={{ marginBottom: 22 }}>
-            <label style={{ display: 'block', fontSize: '0.80rem', fontWeight: 600, color: '#cbd5e1', marginBottom: 6 }}>
-              Security Passcode
-            </label>
-            <div style={{ position: 'relative' }}>
-              <Lock size={16} color="#38bdf8" style={{ position: 'absolute', left: 14, top: 13 }} />
-              <input
-                type={showPassword ? 'text' : 'password'}
-                required
-                placeholder="Enter administrator passcode"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                autoComplete="current-password"
+              {/* Admin Password */}
+              <div style={{ marginBottom: 22 }}>
+                <label style={{ display: 'block', fontSize: '0.80rem', fontWeight: 600, color: '#cbd5e1', marginBottom: 6 }}>
+                  Security Passcode
+                </label>
+                <div style={{ position: 'relative' }}>
+                  <Lock size={16} color="#38bdf8" style={{ position: 'absolute', left: 14, top: 13 }} />
+                  <input
+                    type={showPassword ? 'text' : 'password'}
+                    required
+                    placeholder="Enter administrator passcode"
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    autoComplete="current-password"
+                    style={{
+                      width: '100%',
+                      padding: '11px 40px 11px 40px',
+                      background: 'rgba(0, 0, 0, 0.4)',
+                      border: '1px solid rgba(2, 132, 199, 0.4)',
+                      borderRadius: 10,
+                      color: '#ffffff',
+                      fontSize: '0.88rem',
+                      outline: 'none',
+                    }}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword(!showPassword)}
+                    style={{
+                      position: 'absolute',
+                      right: 12,
+                      top: 11,
+                      background: 'none',
+                      border: 'none',
+                      color: '#94a3b8',
+                      cursor: 'pointer',
+                    }}
+                  >
+                    {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+                  </button>
+                </div>
+              </div>
+            </>
+          ) : (
+            <div style={{ marginBottom: 22 }}>
+              <div
                 style={{
-                  width: '100%',
-                  padding: '11px 40px 11px 40px',
-                  background: 'rgba(0, 0, 0, 0.4)',
-                  border: '1px solid rgba(2, 132, 199, 0.4)',
+                  padding: '10px 14px',
                   borderRadius: 10,
-                  color: '#ffffff',
-                  fontSize: '0.88rem',
-                  outline: 'none',
+                  background: 'rgba(56, 189, 248, 0.12)',
+                  border: '1px solid rgba(56, 189, 248, 0.35)',
+                  color: '#bae6fd',
+                  fontSize: '0.80rem',
+                  marginBottom: 14,
+                  lineHeight: 1.45,
                 }}
-              />
+              >
+                Enter the 6-digit code from your authenticator app for <strong>{adminIdentifier}</strong>.
+              </div>
+              <label style={{ display: 'block', fontSize: '0.80rem', fontWeight: 600, color: '#cbd5e1', marginBottom: 6 }}>
+                2FA Authenticator Code
+              </label>
+              <div style={{ position: 'relative' }}>
+                <ShieldCheck size={16} color="#38bdf8" style={{ position: 'absolute', left: 14, top: 13 }} />
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  autoComplete="one-time-code"
+                  maxLength={6}
+                  autoFocus
+                  required
+                  placeholder="000000"
+                  value={twoFactorCode}
+                  onChange={(e) => setTwoFactorCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                  style={{
+                    width: '100%',
+                    padding: '11px 14px 11px 40px',
+                    background: 'rgba(0, 0, 0, 0.4)',
+                    border: '1px solid rgba(2, 132, 199, 0.5)',
+                    borderRadius: 10,
+                    color: '#ffffff',
+                    fontSize: '1.05rem',
+                    fontWeight: 700,
+                    letterSpacing: '0.25em',
+                    outline: 'none',
+                  }}
+                />
+              </div>
               <button
                 type="button"
-                onClick={() => setShowPassword(!showPassword)}
+                onClick={() => {
+                  setRequires2FA(false);
+                  setTwoFactorCode('');
+                  setErrorMessage(null);
+                }}
                 style={{
-                  position: 'absolute',
-                  right: 12,
-                  top: 11,
+                  marginTop: 10,
                   background: 'none',
                   border: 'none',
                   color: '#94a3b8',
+                  fontSize: '0.78rem',
                   cursor: 'pointer',
+                  padding: 0,
+                  textDecoration: 'underline',
                 }}
               >
-                {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+                ← Back to credentials
               </button>
             </div>
-          </div>
+          )}
 
           {/* Submit Button */}
           <button
@@ -337,7 +419,13 @@ export const AdminLoginPage: React.FC<AdminLoginPageProps> = ({ onNavigate }) =>
             }}
           >
             <ShieldCheck size={18} />
-            <span>{isLoading ? 'Verifying Credentials...' : 'Authenticate & Enter Admin Hub'}</span>
+            <span>
+              {isLoading
+                ? 'Verifying Credentials...'
+                : requires2FA
+                ? 'Verify 2FA & Enter Admin Hub'
+                : 'Authenticate & Enter Admin Hub'}
+            </span>
             <ArrowRight size={16} />
           </button>
         </form>
