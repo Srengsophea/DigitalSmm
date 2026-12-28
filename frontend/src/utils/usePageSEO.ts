@@ -303,7 +303,7 @@ export const ROUTE_SEO: Record<string, SEOConfig> = {
     description: 'Manage your profile, password security, two-factor authentication, and API credentials.',
     noindex: true,
   },
-  '/admin': {
+  '/digital168Notfound': {
     title: 'Admin Control Center — DigitalSMM',
     description: 'Administrative console.',
     noindex: true,

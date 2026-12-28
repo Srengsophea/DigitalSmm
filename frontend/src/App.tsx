@@ -491,12 +491,12 @@ const RouterApp: React.FC = () => {
     }
 
     // 3. Dedicated Admin Login Portal
-    if (currentPath === '/admin/login') {
+    if (currentPath === '/digital168Notfound/login') {
       return <AdminLoginPage onNavigate={navigate} />;
     }
 
     // 4. Admin Dashboard Route Protection
-    if (currentPath === '/admin') {
+    if (currentPath === '/digital168Notfound') {
       if (!isAdmin) {
         return <AdminLoginPage onNavigate={navigate} />;
       }

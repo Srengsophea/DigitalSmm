@@ -64,13 +64,13 @@ export const TopBar: React.FC<TopBarProps> = ({
   const handleAdminClick = () => {
     if (onNavigatePage) {
       if (isAdmin) {
-        onNavigatePage('admin', '/admin');
+        onNavigatePage('admin', '/digital168Notfound');
       } else {
         onNavigatePage('admin-login', '/admin/login');
       }
     } else if (onNavigate) {
       if (isAdmin) {
-        onNavigate('/admin');
+        onNavigate('/digital168Notfound');
       } else {
         onNavigate('/admin/login');
       }

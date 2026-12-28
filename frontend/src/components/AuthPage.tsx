@@ -296,7 +296,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
           setSuccessMessage(`Welcome back, ${res.user.username}! Redirecting...`);
           setTimeout(() => {
             if (res.user?.role === 'ADMIN') {
-              onNavigate('/admin');
+              onNavigate('/digital168Notfound');
             } else {
               onNavigate('/new-order');
             }

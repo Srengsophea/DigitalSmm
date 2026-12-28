@@ -75,7 +75,7 @@ export const AdminLoginPage: React.FC<AdminLoginPageProps> = ({ onNavigate }) =>
 
       setSuccessMessage('Administrator clearance verified. Loading Control Center...');
       setTimeout(() => {
-        onNavigate('/admin');
+        onNavigate('/digital168Notfound');
       }, 700);
     } catch (err: any) {
       setErrorMessage(

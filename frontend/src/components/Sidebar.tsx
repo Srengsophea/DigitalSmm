@@ -370,7 +370,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
           <button
             type="button"
             className={`nav-item admin-nav-item ${activePage === 'admin' ? 'active' : ''}`}
-            onClick={() => handleNav('admin', '/admin')}
+            onClick={() => handleNav('admin', '/digital168Notfound')}
             title="Admin Center"
             style={{ marginTop: 12, borderTop: isDark ? '1px solid #334155' : '1px solid #f1f5f9', paddingTop: 14 }}
           >
