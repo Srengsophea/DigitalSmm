@@ -11,7 +11,7 @@ export const validateBody = (schema: ZodSchema) => {
         res.status(400).json({
           success: false,
           error: 'Validation failed',
-          details: err.errors.map((e) => ({
+          details: err.issues.map((e) => ({
             field: e.path.join('.'),
             message: e.message,
           })),
@@ -175,7 +175,7 @@ export const adjustUserBalanceSchema = z.object({
 export const toggleUserStatusSchema = z.object({
   userId: z.string().min(1, 'User ID is required').max(100),
   status: z.enum(['active', 'suspended'], {
-    errorMap: () => ({ message: 'Status must be active or suspended' }),
+    message: 'Status must be active or suspended',
   }),
 });
 

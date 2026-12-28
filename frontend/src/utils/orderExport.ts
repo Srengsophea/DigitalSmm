@@ -1,6 +1,6 @@
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
-import * as XLSX from 'xlsx';
+import writeXlsxFile, { type Row } from 'write-excel-file/browser';
 import { OrderItem } from '../components/OrdersHistory';
 
 export interface ExportFilterOptions {
@@ -508,31 +508,36 @@ export function exportOrdersToExcel(orders: OrderItem[], options: ExportFilterOp
     summary.totalRefunded,
   ]);
 
-  const ws = XLSX.utils.aoa_to_sheet(wsData);
+  const sheetRows: Row[] = wsData.map((row) =>
+    row.map((val) => {
+      if (val === undefined || val === null || val === '') return { value: '' };
+      if (typeof val === 'number') return { type: Number, value: val };
+      if (typeof val === 'boolean') return { type: Boolean, value: val };
+      return { type: String, value: String(val) };
+    })
+  );
 
-  // Set column widths
-  ws['!cols'] = [
-    { wch: 16 }, // Order ID
-    { wch: 22 }, // Date & Time
-    { wch: 14 }, // Platform
-    { wch: 24 }, // Category
-    { wch: 12 }, // Service ID
-    { wch: 45 }, // Service Name
-    { wch: 38 }, // Link
-    { wch: 12 }, // Quantity
-    { wch: 14 }, // Charge
-    { wch: 12 }, // Start count
-    { wch: 10 }, // Remains
-    { wch: 14 }, // Status
-    { wch: 12 }, // Is Refunded
-    { wch: 18 }, // Refund Amount
+  const columns = [
+    { width: 16 }, // Order ID
+    { width: 22 }, // Date & Time
+    { width: 14 }, // Platform
+    { width: 24 }, // Category
+    { width: 12 }, // Service ID
+    { width: 45 }, // Service Name
+    { width: 38 }, // Link
+    { width: 12 }, // Quantity
+    { width: 14 }, // Charge
+    { width: 12 }, // Start count
+    { width: 10 }, // Remains
+    { width: 14 }, // Status
+    { width: 12 }, // Is Refunded
+    { width: 18 }, // Refund Amount
   ];
 
-  const wb = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(wb, ws, 'Orders_Statement');
-
   const timestamp = new Date().toISOString().slice(0, 10);
-  XLSX.writeFile(wb, `DigitalSMM_Orders_${timestamp}.xlsx`);
+  void writeXlsxFile(sheetRows, { columns, sheet: 'Orders_Statement' }).toFile(
+    `DigitalSMM_Orders_${timestamp}.xlsx`
+  );
 }
 
 /**

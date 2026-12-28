@@ -13,7 +13,7 @@ const validateBody = (schema) => {
                 res.status(400).json({
                     success: false,
                     error: 'Validation failed',
-                    details: err.errors.map((e) => ({
+                    details: err.issues.map((e) => ({
                         field: e.path.join('.'),
                         message: e.message,
                     })),
@@ -162,7 +162,7 @@ exports.adjustUserBalanceSchema = zod_1.z.object({
 exports.toggleUserStatusSchema = zod_1.z.object({
     userId: zod_1.z.string().min(1, 'User ID is required').max(100),
     status: zod_1.z.enum(['active', 'suspended'], {
-        errorMap: () => ({ message: 'Status must be active or suspended' }),
+        message: 'Status must be active or suspended',
     }),
 });
 exports.addProviderSchema = zod_1.z.object({
