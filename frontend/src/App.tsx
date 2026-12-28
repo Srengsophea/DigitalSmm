@@ -503,36 +503,104 @@ const RouterApp: React.FC = () => {
       return <MainLayout activePageProp="digital168Notfound" onNavigate={navigate} />;
     }
 
-    // Explicitly block legacy /admin paths from opening the admin portal
-    if (currentPath === '/admin' || currentPath === '/admin/login') {
-      if (isAuthenticated) {
-        return <MainLayout initialPage="new-order" onNavigate={navigate} />;
-      }
-      return <PublicLayout currentPath="/home" onNavigate={navigate} />;
-    }
-
     // 5. User Settings route protection
     if (currentPath === '/settings' && !isAuthenticated) {
       return <AuthPage initialMode="login" onNavigate={navigate} />;
     }
 
-    // 6. If User IS Authenticated (Logged In) -> Show Full User Dashboard with Sidebar
-    if (isAuthenticated) {
-      const pageFromPath = currentPath.replace(/^\//, '') || 'new-order';
-      return <MainLayout initialPage={pageFromPath} onNavigate={navigate} />;
-    }
-
-    // 7. If User is NOT Logged In (Guest) -> Show Public Storefront with Public Navbar (NO sidebar)
+    const validAuthPages = [
+      'new-order',
+      'mass-order',
+      'services',
+      'orders',
+      'add-funds',
+      'faq',
+      'api',
+      'api-docs',
+      'tickets',
+      'terms',
+      'affiliates',
+      'settings',
+    ];
     const validPublicPaths = ['/', '/home', '/services', '/api', '/api-docs', '/faq', '/terms'];
-    const cleanPath = currentPath === '/' ? '/home' : currentPath;
-    const isPublicServicePlatform = currentPath.startsWith('/services/') && currentPath.length > '/services/'.length;
+    const isPublicServicePlatform =
+      currentPath.startsWith('/services/') && currentPath.length > '/services/'.length;
 
-    if (validPublicPaths.includes(currentPath) || isPublicServicePlatform || currentPath === '/') {
-      return <PublicLayout currentPath={cleanPath} onNavigate={navigate} />;
+    // 6. If User IS Authenticated (Logged In) -> Show Dashboard ONLY for valid user routes
+    if (isAuthenticated) {
+      if (currentPath === '/' || currentPath === '/home') {
+        return <MainLayout initialPage="new-order" onNavigate={navigate} />;
+      }
+      if (isPublicServicePlatform) {
+        return <MainLayout initialPage="services" onNavigate={navigate} />;
+      }
+      const pageFromPath = currentPath.replace(/^\//, '');
+      if (validAuthPages.includes(pageFromPath)) {
+        return <MainLayout initialPage={pageFromPath} onNavigate={navigate} />;
+      }
+    } else {
+      // 7. If User is NOT Logged In (Guest) -> Show Public Storefront ONLY for valid public routes
+      if (validPublicPaths.includes(currentPath) || isPublicServicePlatform) {
+        const cleanPath = currentPath === '/' ? '/home' : currentPath;
+        return <PublicLayout currentPath={cleanPath} onNavigate={navigate} />;
+      }
+      const userOnlyPaths = ['/new-order', '/mass-order', '/orders', '/add-funds', '/tickets', '/affiliates'];
+      if (userOnlyPaths.includes(currentPath)) {
+        return <AuthPage initialMode="login" onNavigate={navigate} />;
+      }
     }
 
-    // If unauthenticated guest attempts to access user-only routes (/new-order, /orders, /add-funds, etc.)
-    return <AuthPage initialMode="login" onNavigate={navigate} />;
+    // 8. Any unknown or invalid route (including /admin, /admin/login, typos) -> 404 Page Not Found
+    return (
+      <div
+        style={{
+          minHeight: '100vh',
+          display: 'flex',
+          flexDirection: 'column',
+          alignItems: 'center',
+          justifyContent: 'center',
+          background: '#0b1120',
+          color: '#f8fafc',
+          padding: '24px',
+          textAlign: 'center',
+          fontFamily: "'Inter', -apple-system, BlinkMacSystemFont, sans-serif",
+        }}
+      >
+        <div
+          style={{
+            fontSize: '4.5rem',
+            fontWeight: 900,
+            lineHeight: 1,
+            background: 'linear-gradient(135deg, #38bdf8, #818cf8)',
+            WebkitBackgroundClip: 'text',
+            WebkitTextFillColor: 'transparent',
+            marginBottom: 12,
+          }}
+        >
+          404
+        </div>
+        <h1 style={{ fontSize: '1.5rem', fontWeight: 700, marginBottom: 8 }}>Page Not Found</h1>
+        <p style={{ color: '#94a3b8', fontSize: '0.92rem', maxWidth: 420, marginBottom: 24 }}>
+          The page you are looking for does not exist or has been moved.
+        </p>
+        <button
+          type="button"
+          onClick={() => navigate(isAuthenticated ? '/new-order' : '/')}
+          style={{
+            padding: '11px 22px',
+            borderRadius: 10,
+            border: 'none',
+            background: 'linear-gradient(135deg, #0284c7, #0369a1)',
+            color: '#ffffff',
+            fontWeight: 700,
+            fontSize: '0.9rem',
+            cursor: 'pointer',
+          }}
+        >
+          {isAuthenticated ? 'Back to Dashboard' : 'Back to Home'}
+        </button>
+      </div>
+    );
   };
 
   return (
