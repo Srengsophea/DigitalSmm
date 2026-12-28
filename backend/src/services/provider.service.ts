@@ -238,19 +238,21 @@ export class ProviderService {
       data = null;
     }
 
+    const safeRedact = (msg: string) => (apiKey ? msg.split(apiKey).join('[REDACTED]') : msg);
+
     if (status < 200 || status >= 300) {
       const upstreamMsg = data?.error || data?.message;
       if (upstreamMsg) {
-        throw new Error(`HTTP ${status}: ${upstreamMsg}`);
+        throw new Error(safeRedact(`HTTP ${status}: ${upstreamMsg}`));
       }
       if (text.includes('Cloudflare') || text.includes('Just a moment')) {
         throw new Error(`HTTP ${status}: Blocked by provider Cloudflare/WAF protection`);
       }
-      throw new Error(`Provider HTTP error ${status}: ${statusText}`);
+      throw new Error(safeRedact(`Provider HTTP error ${status}: ${statusText}`));
     }
 
     if (!data) {
-      throw new Error(`Invalid JSON received from provider: ${text.slice(0, 100)}`);
+      throw new Error(safeRedact(`Invalid JSON received from provider: ${text.slice(0, 100)}`));
     }
 
     return data as T;

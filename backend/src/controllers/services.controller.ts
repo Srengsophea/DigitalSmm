@@ -14,8 +14,22 @@ function isRequesterAdmin(req: Request): boolean {
   }
   try {
     const token = authHeader.split(' ')[1];
-    const decoded: any = jwt.verify(token, ENV.JWT_SECRET);
-    return decoded && decoded.role === 'ADMIN';
+    const decoded = jwt.verify(token, ENV.JWT_SECRET) as {
+      userId?: string;
+      role?: string;
+      tokenVersion?: number;
+    };
+    if (!decoded || !decoded.userId || decoded.role !== 'ADMIN') {
+      return false;
+    }
+    const user = DatabaseService.getInstance().getUserById(decoded.userId);
+    if (!user || user.role !== 'ADMIN' || user.status !== 'active') {
+      return false;
+    }
+    if (user.tokenVersion && (decoded.tokenVersion === undefined || decoded.tokenVersion < user.tokenVersion)) {
+      return false;
+    }
+    return true;
   } catch {
     return false;
   }

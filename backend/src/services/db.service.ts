@@ -389,12 +389,20 @@ export class DatabaseService {
         id: 'smmfollows',
         name: 'SMMFollows',
         apiUrl: smmfollowsUrl,
-        apiKey: smmfollowsKey,
+        apiKey: encryptField(smmfollowsKey) || smmfollowsKey,
         status: 'active',
         isDefault: true,
         createdAt: new Date().toISOString(),
         updatedAt: new Date().toISOString(),
       };
+    }
+
+    // Ensure all stored provider API keys are encrypted at rest
+    for (const key of Object.keys(this.data.providers)) {
+      const prov = this.data.providers[key];
+      if (prov && prov.apiKey) {
+        prov.apiKey = encryptField(prov.apiKey) || prov.apiKey;
+      }
     }
 
     if (!providersInitialized) {
@@ -517,6 +525,7 @@ export class DatabaseService {
     if (!apiKey && existing) {
       apiKey = existing.apiKey;
     }
+    const encryptedApiKey = apiKey ? (encryptField(apiKey) || apiKey) : '';
 
     let cleanApiUrl = providerData.apiUrl.trim().replace(/\/+$/, '');
     if (cleanApiUrl.endsWith('/api')) {
@@ -527,7 +536,7 @@ export class DatabaseService {
       id,
       name: cleanName,
       apiUrl: cleanApiUrl,
-      apiKey: apiKey || '',
+      apiKey: encryptedApiKey,
       status: providerData.status || (existing?.status ?? 'active'),
       isDefault: providerData.isDefault !== undefined ? providerData.isDefault : (existing?.isDefault ?? false),
       createdAt: existing?.createdAt || new Date().toISOString(),
