@@ -75,13 +75,12 @@ export class ProviderService {
   /**
    * Retrieve active credentials for a given provider
    */
-  public getCredentials(providerId?: string): { id: string; name: string; apiKey: string; apiUrl: string } {
+  public getCredentials(providerId?: string): { id: string; name: string; apiKey: string; apiUrl: string; status?: string } {
     const db = DatabaseService.getInstance();
     const pid = (providerId || 'smmfollows').toLowerCase().trim();
 
     const provider = db.getProviderById(pid);
     if (provider) {
-      // In case key is encrypted
       let apiKey = provider.apiKey || '';
       if (apiKey.includes(':')) {
         try {
@@ -96,18 +95,27 @@ export class ProviderService {
         name: provider.name,
         apiKey: apiKey.trim(),
         apiUrl: this.normalizeApiUrl(provider.apiUrl),
+        status: provider.status,
       };
     }
 
-    // Fallback for default smmfollows
-    const customKey = db.getSettingValue('smmfollows_api_key');
-    const customUrl = db.getSettingValue('smmfollows_api_url');
+    // Legacy fallback only when explicitly requesting smmfollows without a providers map entry
+    if (pid === 'smmfollows') {
+      const customKey = db.getSettingValue('smmfollows_api_key');
+      const customUrl = db.getSettingValue('smmfollows_api_url');
+      return {
+        id: 'smmfollows',
+        name: 'SMMFollows',
+        apiKey: (customKey || ENV.SMMFOLLOWS_API_KEY || '').trim(),
+        apiUrl: this.normalizeApiUrl(customUrl || ENV.SMMFOLLOWS_API_URL),
+      };
+    }
 
     return {
-      id: 'smmfollows',
-      name: 'SMMFollows',
-      apiKey: (customKey || ENV.SMMFOLLOWS_API_KEY || '').trim(),
-      apiUrl: this.normalizeApiUrl(customUrl || ENV.SMMFOLLOWS_API_URL),
+      id: pid,
+      name: pid,
+      apiKey: '',
+      apiUrl: '',
     };
   }
 
@@ -197,7 +205,11 @@ export class ProviderService {
     action: string,
     extraParams: Record<string, any> = {}
   ): Promise<T> {
-    const { apiKey, apiUrl, name } = this.getCredentials(providerId);
+    const { apiKey, apiUrl, name, status: provStatus } = this.getCredentials(providerId);
+
+    if (provStatus === 'disabled') {
+      throw new Error(`Provider "${name || providerId}" is currently disabled`);
+    }
 
     if (!apiKey) {
       throw new Error(`Provider API key for "${name || providerId}" is not configured`);

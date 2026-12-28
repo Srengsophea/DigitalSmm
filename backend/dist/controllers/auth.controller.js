@@ -4,6 +4,7 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
 };
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.AuthController = void 0;
+const crypto_1 = __importDefault(require("crypto"));
 const bcryptjs_1 = __importDefault(require("bcryptjs"));
 const jsonwebtoken_1 = __importDefault(require("jsonwebtoken"));
 const db_service_1 = require("../services/db.service");
@@ -76,7 +77,7 @@ class AuthController {
             return;
         }
         // Generate cryptographically sound 6-digit OTP
-        const otp = Math.floor(100000 + Math.random() * 900000).toString();
+        const otp = crypto_1.default.randomInt(100000, 1000000).toString();
         // Pre-hash password with bcrypt (rounds = 12)
         const salt = await bcryptjs_1.default.genSalt(12);
         const passwordHash = await bcryptjs_1.default.hash(password, salt);
@@ -168,7 +169,7 @@ class AuthController {
         pendingSignups.delete(normalizedEmail);
         await db.logAudit('USER_REGISTER_VERIFIED', `New real account verified & created: ${newUser.username} (${newUser.email})`, req.ip || '127.0.0.1', newUser.id, newUser.username);
         // Issue JWT session token (7-day validity)
-        const token = jsonwebtoken_1.default.sign({ userId: newUser.id, role: newUser.role, username: newUser.username }, env_1.ENV.JWT_SECRET, { expiresIn: '7d' });
+        const token = jsonwebtoken_1.default.sign({ userId: newUser.id, role: newUser.role, username: newUser.username, tokenVersion: newUser.tokenVersion || 1 }, env_1.ENV.JWT_SECRET, { expiresIn: '7d' });
         res.status(201).json({
             success: true,
             message: 'Account verified and created successfully!',
@@ -192,7 +193,7 @@ class AuthController {
             return;
         }
         // Generate fresh OTP code and extend expiration
-        const newOtp = Math.floor(100000 + Math.random() * 900000).toString();
+        const newOtp = crypto_1.default.randomInt(100000, 1000000).toString();
         pending.otp = newOtp;
         pending.expiresAt = Date.now() + 10 * 60 * 1000;
         pending.attempts = 0;
@@ -379,8 +380,8 @@ class AuthController {
             return;
         }
         // Generate two separate 6-digit OTP codes: one for old email, one for new email
-        const oldEmailOtp = Math.floor(100000 + Math.random() * 900000).toString();
-        const newEmailOtp = Math.floor(100000 + Math.random() * 900000).toString();
+        const oldEmailOtp = crypto_1.default.randomInt(100000, 1000000).toString();
+        const newEmailOtp = crypto_1.default.randomInt(100000, 1000000).toString();
         pendingEmailChanges.set(freshUser.id, {
             userId: freshUser.id,
             currentEmail: freshUser.email,
@@ -568,7 +569,7 @@ class AuthController {
             return;
         }
         // Generate cryptographically sound 6-digit OTP
-        const otp = Math.floor(100000 + Math.random() * 900000).toString();
+        const otp = crypto_1.default.randomInt(100000, 1000000).toString();
         // Store in pending password resets with 15-minute expiration
         pendingPasswordResets.set(userEmail, {
             userId: user.id,

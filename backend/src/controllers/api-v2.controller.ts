@@ -63,21 +63,34 @@ export class ApiV2Controller {
       }
 
       case 'add': {
-        const serviceIdRaw = req.body.service;
-        const link = req.body.link;
-        const quantity = parseInt(req.body.quantity, 10);
+        const serviceIdRaw = req.body.service || req.query.service;
+        const link = String(req.body.link || req.query.link || '').trim();
+        const qtyRaw = String(req.body.quantity ?? req.query.quantity ?? '').trim();
+        const quantity = /^\d+$/.test(qtyRaw) ? parseInt(qtyRaw, 10) : NaN;
 
-        if (!serviceIdRaw || !link || isNaN(quantity)) {
-          res.status(400).json({ error: 'service, link, and quantity are required' });
+        if (!serviceIdRaw || !link || link.length < 3 || isNaN(quantity) || !Number.isSafeInteger(quantity) || quantity <= 0) {
+          res.status(400).json({ error: 'Valid service, link, and positive integer quantity are required' });
           return;
         }
 
         const service =
-          (await db.getServiceByExternalIdAsync(parseInt(serviceIdRaw, 10))) ||
+          (await db.getServiceByExternalIdAsync(parseInt(String(serviceIdRaw), 10))) ||
           (await db.getServiceByIdAsync(serviceIdRaw.toString()));
 
         if (!service || !service.isActive) {
           res.status(400).json({ error: 'Invalid or inactive service ID' });
+          return;
+        }
+
+        if (!Number.isFinite(service.customRate) || service.customRate <= 0) {
+          res.status(400).json({ error: 'Service rate is invalid' });
+          return;
+        }
+
+        const providerId = service.provider || 'smmfollows';
+        const providerCfg = db.getProviderById(providerId);
+        if (providerCfg && providerCfg.status === 'disabled') {
+          res.status(400).json({ error: 'Service provider is currently disabled' });
           return;
         }
 
@@ -88,15 +101,24 @@ export class ApiV2Controller {
 
         let dripRuns: number | undefined;
         let dripInterval: number | undefined;
-        if (req.body.runs !== undefined || req.body.interval !== undefined) {
+        const rawRuns = req.body.runs ?? req.query.runs;
+        const rawInterval = req.body.interval ?? req.query.interval;
+        if (rawRuns !== undefined || rawInterval !== undefined) {
           if (!service.dripfeed) {
             res.status(400).json({ error: 'Drip-feed is not supported for this service' });
             return;
           }
-          const parsedRuns = parseInt(req.body.runs, 10);
-          const parsedInterval = parseInt(req.body.interval, 10);
-          if (isNaN(parsedRuns) || parsedRuns < 1 || isNaN(parsedInterval) || parsedInterval < 1) {
-            res.status(400).json({ error: 'Drip-feed requires valid positive integer runs and interval' });
+          const parsedRuns = parseInt(String(rawRuns), 10);
+          const parsedInterval = parseInt(String(rawInterval), 10);
+          if (
+            isNaN(parsedRuns) ||
+            parsedRuns < 1 ||
+            parsedRuns > 1000 ||
+            isNaN(parsedInterval) ||
+            parsedInterval < 1 ||
+            parsedInterval > 43200
+          ) {
+            res.status(400).json({ error: 'Drip-feed requires valid integer runs (1-1000) and interval (1-43200)' });
             return;
           }
           dripRuns = parsedRuns;
@@ -104,36 +126,17 @@ export class ApiV2Controller {
         }
 
         const totalQuantity = dripRuns && dripRuns > 1 ? quantity * dripRuns : quantity;
-        const charge = Number(((totalQuantity / 1000) * service.customRate).toFixed(4));
+        if (!Number.isSafeInteger(totalQuantity) || totalQuantity <= 0) {
+          res.status(400).json({ error: 'Invalid total quantity' });
+          return;
+        }
+
+        const rawCharge = (totalQuantity / 1000) * service.customRate;
+        const charge = Math.max(0.0001, Number((Math.ceil(rawCharge * 10000) / 10000).toFixed(4)));
         const originalCost = Number(((totalQuantity / 1000) * service.originalRate).toFixed(4));
         const profit = Number((charge - originalCost).toFixed(4));
 
-        const freshUser = db.getUserById(user.id);
-        if (!freshUser || freshUser.balance < charge) {
-          res.status(400).json({ error: 'Insufficient funds' });
-          return;
-        }
-
-        let providerResult;
-        const providerId = service.provider || 'smmfollows';
-        try {
-          providerResult = await ProviderService.getInstance().addOrder(providerId, {
-            service: service.externalId,
-            link,
-            quantity,
-            runs: dripRuns,
-            interval: dripInterval,
-          });
-        } catch (err: any) {
-          res.status(400).json({ error: sanitizeUpstreamError(err?.message, 'Order service temporarily unavailable') });
-          return;
-        }
-
-        if (!providerResult || !providerResult.order) {
-          res.status(400).json({ error: sanitizeUpstreamError(providerResult?.error, 'Order could not be processed') });
-          return;
-        }
-
+        // Debit atomically BEFORE calling upstream provider (prevents concurrent race free orders)
         const debit = await db.adjustUserBalance(
           user.id,
           -charge,
@@ -144,6 +147,39 @@ export class ApiV2Controller {
 
         if (!debit.success) {
           res.status(400).json({ error: 'Insufficient funds' });
+          return;
+        }
+
+        let providerResult;
+        try {
+          providerResult = await ProviderService.getInstance().addOrder(providerId, {
+            service: service.externalId,
+            link,
+            quantity,
+            runs: dripRuns,
+            interval: dripInterval,
+          });
+        } catch (err: any) {
+          await db.adjustUserBalance(
+            user.id,
+            charge,
+            'REFUND',
+            undefined,
+            `Auto-refund for failed API Order: #${service.externalId}`
+          );
+          res.status(400).json({ error: sanitizeUpstreamError(err?.message, 'Order service temporarily unavailable') });
+          return;
+        }
+
+        if (!providerResult || !providerResult.order) {
+          await db.adjustUserBalance(
+            user.id,
+            charge,
+            'REFUND',
+            undefined,
+            `Auto-refund for rejected API Order: #${service.externalId}`
+          );
+          res.status(400).json({ error: sanitizeUpstreamError(providerResult?.error, 'Order could not be processed') });
           return;
         }
 

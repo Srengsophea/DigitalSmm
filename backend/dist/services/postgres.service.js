@@ -252,14 +252,14 @@ class PostgresService {
         }
     }
     async seedAdminUser() {
-        if (!this.pool)
+        if (!this.pool || !env_1.ENV.ADMIN_PASSWORD)
             return;
         const res = await this.pool.query('SELECT id FROM users WHERE role = $1 LIMIT 1', ['ADMIN']);
         if (res.rows.length === 0) {
-            const salt = await bcryptjs_1.default.genSalt(10);
+            const salt = await bcryptjs_1.default.genSalt(12);
             const passwordHash = await bcryptjs_1.default.hash(env_1.ENV.ADMIN_PASSWORD, salt);
             const id = crypto_1.default.randomUUID();
-            const apiKey = `smm_${crypto_1.default.randomBytes(24).toString('hex')}`;
+            const apiKey = `ds_adm_${crypto_1.default.randomBytes(24).toString('hex')}`;
             await this.pool.query(`INSERT INTO users (id, username, email, email_hash, password_hash, balance, role, status, api_key, api_key_hash)
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`, [
                 id,

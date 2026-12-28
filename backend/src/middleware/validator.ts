@@ -79,8 +79,8 @@ export const createOrderSchema = z.object({
   serviceId: z.string().min(1, 'Service ID is required'),
   link: z.string().url('Target URL must be a valid link').or(z.string().min(3, 'Target account/link is required')),
   quantity: z.number().int().positive('Quantity must be a positive number'),
-  runs: z.number().int().positive().optional(),
-  interval: z.number().int().positive().optional(),
+  runs: z.number().int().min(1).max(1000).optional(),
+  interval: z.number().int().min(1).max(43200).optional(),
 });
 
 export const depositSchema = z.object({

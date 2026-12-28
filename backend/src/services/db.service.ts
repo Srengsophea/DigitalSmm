@@ -110,7 +110,16 @@ export class DatabaseService {
         if (!this.data.serviceOverrides) this.data.serviceOverrides = {};
         if (!this.data.providers) this.data.providers = {};
         if (!this.data.services) this.data.services = [];
-        if (!this.data.siteNotifications) this.data.siteNotifications = [];
+        if (this.data.providers && typeof this.data.providers === 'object') {
+          for (const [pid, prov] of Object.entries(this.data.providers)) {
+            if (prov && prov.apiKey) {
+              this.data.providers[pid] = {
+                ...prov,
+                apiKey: decryptField(prov.apiKey) || prov.apiKey,
+              };
+            }
+          }
+        }
         if (this.data.services.length > 0) {
           this.inMemoryServices = [...this.data.services];
         }
@@ -206,7 +215,7 @@ export class DatabaseService {
       (u) => u.email.toLowerCase() === targetEmail
     );
 
-    if (!existingAdmin) {
+    if (!existingAdmin && ENV.ADMIN_PASSWORD) {
       const salt = bcrypt.genSaltSync(12);
       const passwordHash = bcrypt.hashSync(ENV.ADMIN_PASSWORD, salt);
       const adminUser: User = {
@@ -224,7 +233,7 @@ export class DatabaseService {
       this.data.users.push(adminUser);
       this.persistSync();
       console.log(`✅ Admin User (${targetEmail}) initialized successfully`);
-    } else {
+    } else if (existingAdmin) {
       let changed = false;
       if (existingAdmin.role !== 'ADMIN') {
         existingAdmin.role = 'ADMIN';
@@ -264,8 +273,8 @@ export class DatabaseService {
 
   private ensureProviderSettings(): void {
     const existingKey = this.getSettingValue('smmfollows_api_key');
-    // If setting doesn't exist or was double-encrypted with a colon
-    if (!existingKey || existingKey.includes(':')) {
+    // Only seed smmfollows setting when explicitly configured in ENV (never ship hardcoded API keys)
+    if (ENV.SMMFOLLOWS_API_KEY && (!existingKey || existingKey.includes(':'))) {
       const encryptedKey = EncryptionService.encryptToString(ENV.SMMFOLLOWS_API_KEY);
       this.data.settings['smmfollows_api_key'] = {
         key: 'smmfollows_api_key',
@@ -372,7 +381,7 @@ export class DatabaseService {
     const providersInitialized = this.getSettingValue('providers_initialized') === 'true';
     const hasAnyProviders = Object.keys(this.data.providers).length > 0;
 
-    if (!providersInitialized && !hasAnyProviders) {
+    if (!providersInitialized && !hasAnyProviders && ENV.SMMFOLLOWS_API_KEY) {
       const smmfollowsKey = this.getSettingValue('smmfollows_api_key') || ENV.SMMFOLLOWS_API_KEY;
       const smmfollowsUrl = this.getSettingValue('smmfollows_api_url') || ENV.SMMFOLLOWS_API_URL;
 
@@ -383,17 +392,6 @@ export class DatabaseService {
         apiKey: smmfollowsKey,
         status: 'active',
         isDefault: true,
-        createdAt: new Date().toISOString(),
-        updatedAt: new Date().toISOString(),
-      };
-
-      this.data.providers['smmpwr'] = {
-        id: 'smmpwr',
-        name: 'SMMPWR',
-        apiUrl: 'https://smmpwr.com/api/v2',
-        apiKey: '63182a0acb6c37b064f338cf2d38e2f8',
-        status: 'active',
-        isDefault: false,
         createdAt: new Date().toISOString(),
         updatedAt: new Date().toISOString(),
       };
@@ -423,12 +421,24 @@ export class DatabaseService {
     }));
   }
 
+  private serializeProvidersEncrypted(providers?: Record<string, Provider>): Record<string, Provider> {
+    const out: Record<string, Provider> = {};
+    for (const [id, prov] of Object.entries(providers || {})) {
+      out[id] = {
+        ...prov,
+        apiKey: prov.apiKey ? (encryptField(prov.apiKey) || prov.apiKey) : '',
+      };
+    }
+    return out;
+  }
+
   private async persist(): Promise<void> {
     this.writeLock = this.writeLock.then(async () => {
       const tempPath = `${this.filePath}.tmp.${Date.now()}`;
       const toPersist: DatabaseSchema = {
         ...this.data,
         users: this.serializeUsersEncrypted(this.data.users),
+        providers: this.serializeProvidersEncrypted(this.data.providers),
         services: this.data.services || [],
       };
       const jsonContent = JSON.stringify(toPersist, null, 2);
@@ -453,6 +463,7 @@ export class DatabaseService {
     const toPersist: DatabaseSchema = {
       ...this.data,
       users: this.serializeUsersEncrypted(this.data.users),
+      providers: this.serializeProvidersEncrypted(this.data.providers),
       services: this.data.services || [],
     };
     const jsonContent = JSON.stringify(toPersist, null, 2);
@@ -544,12 +555,10 @@ export class DatabaseService {
     const cleanId = id.toLowerCase().trim();
     if (!this.data.providers[cleanId]) return { deleted: false, deletedServicesCount: 0 };
 
-    // Do not allow deleting the last remaining provider
-    if (Object.keys(this.data.providers).length <= 1) {
-      throw new Error('Cannot delete the last remaining provider');
-    }
-
     delete this.data.providers[cleanId];
+    if (cleanId === 'smmfollows') {
+      delete this.data.settings['smmfollows_api_key'];
+    }
 
     // Cascade-remove all services belonging to this provider so removed providers never stay in catalog
     if (!this.data.services) this.data.services = [];

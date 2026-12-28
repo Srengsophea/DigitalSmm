@@ -260,14 +260,14 @@ export class PostgresService {
   }
 
   private async seedAdminUser(): Promise<void> {
-    if (!this.pool) return;
+    if (!this.pool || !ENV.ADMIN_PASSWORD) return;
 
     const res = await this.pool.query('SELECT id FROM users WHERE role = $1 LIMIT 1', ['ADMIN']);
     if (res.rows.length === 0) {
-      const salt = await bcrypt.genSalt(10);
+      const salt = await bcrypt.genSalt(12);
       const passwordHash = await bcrypt.hash(ENV.ADMIN_PASSWORD, salt);
       const id = crypto.randomUUID();
-      const apiKey = `smm_${crypto.randomBytes(24).toString('hex')}`;
+      const apiKey = `ds_adm_${crypto.randomBytes(24).toString('hex')}`;
 
       await this.pool.query(
         `INSERT INTO users (id, username, email, email_hash, password_hash, balance, role, status, api_key, api_key_hash)

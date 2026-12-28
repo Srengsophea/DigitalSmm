@@ -74,8 +74,8 @@ exports.createOrderSchema = zod_1.z.object({
     serviceId: zod_1.z.string().min(1, 'Service ID is required'),
     link: zod_1.z.string().url('Target URL must be a valid link').or(zod_1.z.string().min(3, 'Target account/link is required')),
     quantity: zod_1.z.number().int().positive('Quantity must be a positive number'),
-    runs: zod_1.z.number().int().positive().optional(),
-    interval: zod_1.z.number().int().positive().optional(),
+    runs: zod_1.z.number().int().min(1).max(1000).optional(),
+    interval: zod_1.z.number().int().min(1).max(43200).optional(),
 });
 exports.depositSchema = zod_1.z.object({
     amount: zod_1.z.number().min(5, 'Minimum deposit is $5.00').max(10000, 'Maximum single deposit is $10,000.00'),

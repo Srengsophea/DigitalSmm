@@ -1,4 +1,5 @@
 import { Response } from 'express';
+import crypto from 'crypto';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import { DatabaseService, toSafeUser } from '../services/db.service';
@@ -110,7 +111,7 @@ export class AuthController {
     }
 
     // Generate cryptographically sound 6-digit OTP
-    const otp = Math.floor(100000 + Math.random() * 900000).toString();
+    const otp = crypto.randomInt(100000, 1000000).toString();
 
     // Pre-hash password with bcrypt (rounds = 12)
     const salt = await bcrypt.genSalt(12);
@@ -231,7 +232,7 @@ export class AuthController {
 
     // Issue JWT session token (7-day validity)
     const token = jwt.sign(
-      { userId: newUser.id, role: newUser.role, username: newUser.username },
+      { userId: newUser.id, role: newUser.role, username: newUser.username, tokenVersion: newUser.tokenVersion || 1 },
       ENV.JWT_SECRET,
       { expiresIn: '7d' }
     );
@@ -262,7 +263,7 @@ export class AuthController {
     }
 
     // Generate fresh OTP code and extend expiration
-    const newOtp = Math.floor(100000 + Math.random() * 900000).toString();
+    const newOtp = crypto.randomInt(100000, 1000000).toString();
     pending.otp = newOtp;
     pending.expiresAt = Date.now() + 10 * 60 * 1000;
     pending.attempts = 0;
@@ -506,8 +507,8 @@ export class AuthController {
     }
 
     // Generate two separate 6-digit OTP codes: one for old email, one for new email
-    const oldEmailOtp = Math.floor(100000 + Math.random() * 900000).toString();
-    const newEmailOtp = Math.floor(100000 + Math.random() * 900000).toString();
+    const oldEmailOtp = crypto.randomInt(100000, 1000000).toString();
+    const newEmailOtp = crypto.randomInt(100000, 1000000).toString();
 
     pendingEmailChanges.set(freshUser.id, {
       userId: freshUser.id,
@@ -763,7 +764,7 @@ export class AuthController {
     }
 
     // Generate cryptographically sound 6-digit OTP
-    const otp = Math.floor(100000 + Math.random() * 900000).toString();
+    const otp = crypto.randomInt(100000, 1000000).toString();
 
     // Store in pending password resets with 15-minute expiration
     pendingPasswordResets.set(userEmail, {

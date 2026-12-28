@@ -32,7 +32,17 @@ class OrdersController {
             res.status(400).json({ success: false, error: 'This service is currently disabled' });
             return;
         }
-        if (quantity < service.min) {
+        if (!Number.isFinite(service.customRate) || service.customRate <= 0) {
+            res.status(400).json({ success: false, error: 'This service rate is invalid or disabled' });
+            return;
+        }
+        const providerId = service.provider || 'smmfollows';
+        const providerCfg = db.getProviderById(providerId);
+        if (providerCfg && providerCfg.status === 'disabled') {
+            res.status(400).json({ success: false, error: 'Service provider is currently disabled' });
+            return;
+        }
+        if (!Number.isInteger(quantity) || quantity < service.min) {
             res.status(400).json({
                 success: false,
                 error: `Minimum order quantity for this service is ${service.min.toLocaleString()}`,
@@ -58,10 +68,15 @@ class OrdersController {
             }
             const parsedRuns = Number(runs);
             const parsedInterval = Number(interval);
-            if (!Number.isInteger(parsedRuns) || parsedRuns < 1 || !Number.isInteger(parsedInterval) || parsedInterval < 1) {
+            if (!Number.isInteger(parsedRuns) ||
+                parsedRuns < 1 ||
+                parsedRuns > 1000 ||
+                !Number.isInteger(parsedInterval) ||
+                parsedInterval < 1 ||
+                parsedInterval > 43200) {
                 res.status(400).json({
                     success: false,
-                    error: 'Drip-feed requires valid positive integer runs and interval (minutes)',
+                    error: 'Drip-feed requires valid integer runs (1-1000) and interval (1-43200 minutes)',
                 });
                 return;
             }
@@ -69,12 +84,23 @@ class OrdersController {
             dripInterval = parsedInterval;
         }
         const totalQuantity = dripRuns && dripRuns > 1 ? quantity * dripRuns : quantity;
-        const charge = Number(((totalQuantity / 1000) * service.customRate).toFixed(4));
+        if (!Number.isSafeInteger(totalQuantity) || totalQuantity <= 0) {
+            res.status(400).json({ success: false, error: 'Invalid total order quantity' });
+            return;
+        }
+        const rawCharge = (totalQuantity / 1000) * service.customRate;
+        const charge = Math.max(0.0001, Number((Math.ceil(rawCharge * 10000) / 10000).toFixed(4)));
         const originalCost = Number(((totalQuantity / 1000) * service.originalRate).toFixed(4));
         const profit = Number((charge - originalCost).toFixed(4));
-        // 1. Verify user exists and has enough funds BEFORE sending order to provider
-        const freshUser = db.getUserById(req.user.id);
-        if (!freshUser || freshUser.balance < charge) {
+        if (!Number.isFinite(charge) || charge <= 0) {
+            res.status(400).json({ success: false, error: 'Invalid order charge calculation' });
+            return;
+        }
+        const dripDesc = dripRuns && dripRuns > 1 ? ` (${quantity.toLocaleString()} x ${dripRuns} runs @ ${dripInterval}m)` : '';
+        // 1. ATOMICALLY RESERVE & DEDUCT BALANCE FIRST (eliminates TOCTOU concurrent free-order race)
+        const debitResult = await db.adjustUserBalance(req.user.id, -charge, 'ORDER_CHARGE', undefined, `Order: ${service.name.slice(0, 40)} (Qty: ${totalQuantity.toLocaleString()}${dripDesc})`);
+        if (!debitResult.success) {
+            const freshUser = db.getUserById(req.user.id);
             res.status(400).json({
                 success: false,
                 error: `Insufficient funds in your wallet. Required: $${charge.toFixed(3)}, Current balance: $${(freshUser?.balance || 0).toFixed(3)}. Please add funds.`,
@@ -83,8 +109,7 @@ class OrdersController {
             });
             return;
         }
-        // 2. Dispatch to provider API BEFORE deducting any funds
-        const providerId = service.provider || 'smmfollows';
+        // 2. Dispatch to provider API ONLY AFTER funds are safely debited
         const providerService = provider_service_1.ProviderService.getInstance();
         let providerResult;
         try {
@@ -98,39 +123,24 @@ class OrdersController {
         }
         catch (netErr) {
             console.error(`[${providerId}] order connection error:`, netErr?.message || netErr);
+            const refund = await db.adjustUserBalance(req.user.id, charge, 'REFUND', undefined, `Auto-refund for failed order dispatch (${service.name.slice(0, 35)})`);
             res.status(400).json({
                 success: false,
-                error: `${(0, privacy_1.sanitizeUpstreamError)(netErr?.message, 'Order service temporarily unavailable. Please try again.')} No funds were deducted.`,
-                currentBalance: freshUser.balance,
+                error: `${(0, privacy_1.sanitizeUpstreamError)(netErr?.message, 'Order service temporarily unavailable. Please try again.')} Funds were refunded to your wallet.`,
+                currentBalance: refund.newBalance,
             });
             return;
         }
-        // 3. Handle provider rejection: ZERO FUNDS ARE DEBITED!
+        // 3. Handle provider rejection: Immediately refund the reserved amount
         if (!providerResult || !providerResult.order) {
             const errorMsg = providerResult?.error || 'Order could not be processed';
             console.warn(`[${providerId}] order dispatch rejected: ${errorMsg}`);
-            await db.logAudit('ORDER_REJECTED', `Order for "${service.name.slice(0, 30)}" rejected by ${providerId} (${errorMsg}). No funds deducted from ${req.user.username}.`, req.ip || '127.0.0.1', req.user.id, req.user.username);
+            const refund = await db.adjustUserBalance(req.user.id, charge, 'REFUND', undefined, `Auto-refund for rejected order (${service.name.slice(0, 35)})`);
+            await db.logAudit('ORDER_REJECTED', `Order for "${service.name.slice(0, 30)}" rejected by ${providerId} (${errorMsg}). Refunded $${charge} to ${req.user.username}.`, req.ip || '127.0.0.1', req.user.id, req.user.username);
             res.status(400).json({
                 success: false,
-                error: `${(0, privacy_1.sanitizeUpstreamError)(errorMsg, 'Unable to place order right now. Please try again later.')} No funds were deducted from your wallet.`,
-                currentBalance: freshUser.balance,
-            });
-            return;
-        }
-        // 4. Provider accepted! Now atomically debit user balance
-        const dripDesc = dripRuns && dripRuns > 1 ? ` (${quantity.toLocaleString()} x ${dripRuns} runs @ ${dripInterval}m)` : '';
-        const debitResult = await db.adjustUserBalance(req.user.id, -charge, 'ORDER_CHARGE', undefined, `Order: ${service.name.slice(0, 40)} (Qty: ${totalQuantity.toLocaleString()}${dripDesc})`);
-        if (!debitResult.success) {
-            // Extremely rare race condition (concurrent order drained balance during provider call)
-            try {
-                await providerService.cancelOrders(providerId, [providerResult.order]);
-            }
-            catch (_) { }
-            res.status(400).json({
-                success: false,
-                error: debitResult.error || 'Insufficient funds to finalize order charge.',
-                requiredCharge: charge,
-                currentBalance: freshUser.balance,
+                error: `${(0, privacy_1.sanitizeUpstreamError)(errorMsg, 'Unable to place order right now. Please try again later.')} Funds were refunded to your wallet.`,
+                currentBalance: refund.newBalance,
             });
             return;
         }
@@ -198,6 +208,10 @@ class OrdersController {
             res.status(400).json({ success: false, error: 'No order lines found' });
             return;
         }
+        if (lines.length > 100) {
+            res.status(400).json({ success: false, error: 'Maximum 100 order lines per mass order request' });
+            return;
+        }
         const db = db_service_1.DatabaseService.getInstance();
         const smm = smmfollows_service_1.SMMFollowsService.getInstance();
         const results = [];
@@ -212,26 +226,46 @@ class OrdersController {
             }
             const serviceIdRaw = parts[0];
             const link = parts[1];
-            const quantity = parseInt(parts[2], 10);
+            const qtyRaw = parts[2];
+            const quantity = /^\d+$/.test(qtyRaw) ? parseInt(qtyRaw, 10) : NaN;
+            if (!link || link.length < 3) {
+                results.push({ line: i + 1, raw: line, success: false, error: 'Target link/username is required' });
+                continue;
+            }
+            if (!Number.isSafeInteger(quantity) || isNaN(quantity) || quantity <= 0) {
+                results.push({ line: i + 1, raw: line, success: false, error: 'Quantity must be a positive integer' });
+                continue;
+            }
             const numId = parseInt(serviceIdRaw, 10);
             const service = allServices.find((s) => s.id === serviceIdRaw || (!isNaN(numId) && s.externalId === numId));
             if (!service || !service.isActive) {
                 results.push({ line: i + 1, raw: line, success: false, error: `Service #${serviceIdRaw} not found or inactive` });
                 continue;
             }
+            if (!Number.isFinite(service.customRate) || service.customRate <= 0) {
+                results.push({ line: i + 1, raw: line, success: false, error: `Service #${serviceIdRaw} rate is invalid` });
+                continue;
+            }
             if (quantity < service.min || quantity > service.max) {
                 results.push({ line: i + 1, raw: line, success: false, error: `Quantity must be between ${service.min} and ${service.max}` });
                 continue;
             }
-            const charge = Number(((quantity / 1000) * service.customRate).toFixed(4));
-            const originalCost = Number(((quantity / 1000) * service.originalRate).toFixed(4));
-            const profit = Number((charge - originalCost).toFixed(4));
-            const freshUser = db.getUserById(req.user.id);
-            if (!freshUser || freshUser.balance < charge) {
-                results.push({ line: i + 1, raw: line, success: false, error: 'Insufficient funds for this line item' });
+            const providerId = service.provider || 'smmfollows';
+            const providerCfg = db.getProviderById(providerId);
+            if (providerCfg && providerCfg.status === 'disabled') {
+                results.push({ line: i + 1, raw: line, success: false, error: 'Service provider is disabled' });
                 continue;
             }
-            const providerId = service.provider || 'smmfollows';
+            const rawCharge = (quantity / 1000) * service.customRate;
+            const charge = Math.max(0.0001, Number((Math.ceil(rawCharge * 10000) / 10000).toFixed(4)));
+            const originalCost = Number(((quantity / 1000) * service.originalRate).toFixed(4));
+            const profit = Number((charge - originalCost).toFixed(4));
+            // Debit atomically BEFORE calling provider
+            const debitResult = await db.adjustUserBalance(req.user.id, -charge, 'ORDER_CHARGE', undefined, `Mass Order: #${service.externalId} Qty: ${quantity}`);
+            if (!debitResult.success) {
+                results.push({ line: i + 1, raw: line, success: false, error: debitResult.error || 'Insufficient funds for this line item' });
+                continue;
+            }
             let providerResult;
             try {
                 providerResult = await provider_service_1.ProviderService.getInstance().addOrder(providerId, {
@@ -241,15 +275,11 @@ class OrdersController {
                 });
             }
             catch (err) {
+                await db.adjustUserBalance(req.user.id, charge, 'REFUND', undefined, `Auto-refund for failed Mass Order: #${service.externalId}`);
                 results.push({ line: i + 1, raw: line, success: false, error: (0, privacy_1.sanitizeUpstreamError)(err?.message, 'Service temporarily unavailable') });
                 continue;
             }
             if (providerResult && providerResult.order) {
-                const debitResult = await db.adjustUserBalance(req.user.id, -charge, 'ORDER_CHARGE', undefined, `Mass Order: #${service.externalId} Qty: ${quantity}`);
-                if (!debitResult.success) {
-                    results.push({ line: i + 1, raw: line, success: false, error: debitResult.error });
-                    continue;
-                }
                 const localOrder = await db.createOrder({
                     userId: req.user.id,
                     username: req.user.username,
@@ -285,7 +315,7 @@ class OrdersController {
                 successfulCount++;
             }
             else {
-                // Provider rejected: no deduction from user!
+                await db.adjustUserBalance(req.user.id, charge, 'REFUND', undefined, `Auto-refund for rejected Mass Order: #${service.externalId}`);
                 results.push({ line: i + 1, raw: line, success: false, error: (0, privacy_1.sanitizeUpstreamError)(providerResult?.error, 'Order could not be processed') });
             }
         }
