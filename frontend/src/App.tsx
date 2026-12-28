@@ -239,7 +239,7 @@ const MainLayout: React.FC<MainLayoutProps> = ({
             {activePage === 'settings' && <UserSettingsView />}
 
             {/* Admin Control Center */}
-            {activePage === 'admin' && isAdmin && <AdminDashboard />}
+            {activePage === 'digital168Notfound' && isAdmin && <AdminDashboard />}
           </Suspense>
         </main>
 
@@ -500,7 +500,15 @@ const RouterApp: React.FC = () => {
       if (!isAdmin) {
         return <AdminLoginPage onNavigate={navigate} />;
       }
-      return <MainLayout activePageProp="admin" onNavigate={navigate} />;
+      return <MainLayout activePageProp="digital168Notfound" onNavigate={navigate} />;
+    }
+
+    // Explicitly block legacy /admin paths from opening the admin portal
+    if (currentPath === '/admin' || currentPath === '/admin/login') {
+      if (isAuthenticated) {
+        return <MainLayout initialPage="new-order" onNavigate={navigate} />;
+      }
+      return <PublicLayout currentPath="/home" onNavigate={navigate} />;
     }
 
     // 5. User Settings route protection
